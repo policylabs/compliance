@@ -1,0 +1,26 @@
+groups:
+  - id: AC
+    title: Access Control
+    description: |
+      Who may do what.
+controls:
+  - id: TEST-AC-01
+    title: |
+      Use MFA
+    objective: |
+      Reduce the risk of account compromise.
+    group: AC
+    assessment-requirements:
+      - id: TEST-AC-01.01
+        text: |
+          The system MUST require MFA.
+        applicability:
+          - maturity-1
+          - maturity-2
+        recommendation: |
+          Turn it on.
+      - id: TEST-AC-01.02
+        text: The system MUST NOT accept SMS.
+        applicability:
+          - maturity-2
+        state: Retired

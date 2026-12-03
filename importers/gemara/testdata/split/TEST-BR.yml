@@ -1,0 +1,14 @@
+groups:
+  - id: BR
+    title: Build and Release
+    description: How it is built.
+controls:
+  - id: TEST-BR-01
+    title: Build in the open
+    objective: Know what was built.
+    group: BR
+    assessment-requirements:
+      - id: TEST-BR-01.01
+        text: The build MUST be recorded.
+        applicability:
+          - maturity-2
