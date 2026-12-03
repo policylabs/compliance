@@ -1,0 +1,55 @@
+title: |
+  Test Framework
+metadata:
+  id: test-framework
+  type: ControlCatalog
+  gemara-version: "1.2.0"
+  version: v2026.01
+  description: |
+    A framework to test the importer with.
+  author:
+    id: tests
+    name: Test Authors
+    type: Human
+  applicability-groups:
+    - id: maturity-1
+      title: Maturity Level 1
+      description: for any project
+    - id: maturity-2
+      title: Maturity Level 2
+      description: for projects with users
+groups:
+  - id: AC
+    title: Access Control
+    description: |
+      Who may do what.
+controls:
+  - id: TEST-AC-01
+    title: |
+      Use MFA
+    objective: |
+      Reduce the risk of account compromise.
+    group: AC
+    assessment-requirements:
+      - id: TEST-AC-01.01
+        text: |
+          The system MUST require MFA.
+        applicability:
+          - maturity-1
+          - maturity-2
+        recommendation: |
+          Turn it on.
+      - id: TEST-AC-01.02
+        text: The system MUST NOT accept SMS.
+        applicability:
+          - maturity-2
+        state: Retired
+  - id: TEST-AC-02
+    title: Old control
+    objective: Not asked any more.
+    group: AC
+    state: Retired
+    assessment-requirements:
+      - id: TEST-AC-02.01
+        text: Something.
+        applicability: []
