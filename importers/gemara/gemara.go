@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package gemara reads framework definitions written as gemara control
+// catalogs (https://gemara.openssf.org) into the compliance model.
+package gemara
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	gogemara "github.com/gemaraproj/go-gemara"
+
+	"github.com/policylabs/compliance"
+)
+
+// Format is the format recorded in the source of the frameworks read.
+const Format = "gemara"
+
+// ErrNotControlCatalog is the error of a document that is not a gemara
+// control catalog.
+var ErrNotControlCatalog = errors.New("not a gemara control catalog")
+
+type options struct {
+	levels [][]string
+	uri    string
+}
+
+// Option changes how a catalog is read.
+type Option func(*options)
+
+// WithLevels declares which profiles of the framework are levels: ordered
+// sets of profile ids in which each one contains the requirements of the
+// ones before it. A gemara document cannot say it, so it is told beside
+// it.
+func WithLevels(levels ...[]string) Option {
+	return func(o *options) {
+		o.levels = levels
+	}
+}
+
+// WithURI records the location the document was read from, which is what
+// identifies the framework it defines.
+func WithURI(uri string) Option {
+	return func(o *options) {
+		o.uri = uri
+	}
+}
+
+// ParseFile reads the framework a gemara control catalog file defines,
+// written as YAML or JSON. See Parse.
+func ParseFile(path string, opts ...Option) (*compliance.Framework, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading framework file: %w", err)
+	}
+	return Parse(data, opts...)
+}
+
+// Parse reads the framework a gemara control catalog defines, written as
+// YAML or JSON. The source of the framework records the digest of the
+// data.
+func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, fmt.Errorf("%w: the document is empty", ErrNotControlCatalog)
+	}
+	catalog, err := gogemara.Decode[gogemara.ControlCatalog](data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotControlCatalog, err)
+	}
+	fw, err := FromCatalog(catalog, opts...)
+	if err != nil {
+		return nil, err
+	}
+
+	sum := sha256.Sum256(data)
+	fw.Source.Digest = map[string]string{"sha256": hex.EncodeToString(sum[:])}
+	return fw, nil
+}
+
+// FromCatalog returns the framework a parsed gemara control catalog
+// defines. The framework is validated.
+//
+// The applicability groups of the catalog are the profiles of the
+// framework, and its assessment requirements the requirements. Controls
+// and requirements in the Retired state are marked retired.
+func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.Framework, error) {
+	o := &options{}
+	for _, opt := range opts {
+		opt(o)
+	}
+	if catalog == nil {
+		return nil, fmt.Errorf("%w: no catalog", ErrNotControlCatalog)
+	}
+	if catalog.Metadata.Type != gogemara.ControlCatalogArtifact {
+		return nil, fmt.Errorf("%w: the document is a gemara %s", ErrNotControlCatalog, catalog.Metadata.Type)
+	}
+
+	fw := &compliance.Framework{
+		ID:          catalog.Metadata.Id,
+		Title:       strings.TrimSpace(catalog.Title),
+		Version:     catalog.Metadata.Version,
+		Description: strings.TrimSpace(catalog.Metadata.Description),
+		Source:      &compliance.Source{URI: o.uri, Format: Format},
+		Levels:      o.levels,
+	}
+
+	for i := range catalog.Metadata.ApplicabilityGroups {
+		g := &catalog.Metadata.ApplicabilityGroups[i]
+		fw.Profiles = append(fw.Profiles, &compliance.Profile{
+			ID:          g.Id,
+			Title:       strings.TrimSpace(g.Title),
+			Description: strings.TrimSpace(g.Description),
+		})
+	}
+
+	for i := range catalog.Groups {
+		g := &catalog.Groups[i]
+		fw.Groups = append(fw.Groups, &compliance.Group{
+			ID:          g.Id,
+			Title:       strings.TrimSpace(g.Title),
+			Description: strings.TrimSpace(g.Description),
+		})
+	}
+
+	for i := range catalog.Controls {
+		c := &catalog.Controls[i]
+		control := &compliance.Control{
+			ID:        c.Id,
+			Title:     strings.TrimSpace(c.Title),
+			Objective: strings.TrimSpace(c.Objective),
+			Group:     c.Group,
+			Retired:   c.State == gogemara.LifecycleRetired,
+		}
+		for j := range c.AssessmentRequirements {
+			r := &c.AssessmentRequirements[j]
+			control.Requirements = append(control.Requirements, &compliance.Requirement{
+				ID:             r.Id,
+				Text:           strings.TrimSpace(r.Text),
+				Recommendation: strings.TrimSpace(r.Recommendation),
+				Profiles:       r.Applicability,
+				Retired:        r.State == gogemara.LifecycleRetired,
+			})
+		}
+		fw.Controls = append(fw.Controls, control)
+	}
+
+	if err := fw.Validate(); err != nil {
+		return nil, err
+	}
+	return fw, nil
+}
