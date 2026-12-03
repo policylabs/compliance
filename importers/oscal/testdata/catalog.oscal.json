@@ -4,7 +4,8 @@
     "metadata": {
       "title": "Test Framework (OSCAL)",
       "version": "v2026.01",
-      "oscal-version": "1.1.3"
+      "oscal-version": "1.1.3",
+      "last-modified": "2026-01-15T10:00:00Z"
     },
     "groups": [
       {
@@ -16,15 +17,25 @@
             "id": "TEST-AC-01",
             "title": "Use MFA",
             "parts": [
-              { "id": "TEST-AC-01_smt", "name": "statement", "prose": " Reduce the risk of account compromise. " }
+              {
+                "id": "TEST-AC-01_smt",
+                "name": "statement",
+                "prose": " Reduce the risk of account compromise. "
+              }
             ],
             "controls": [
               {
                 "id": "TEST-AC-01.01",
                 "title": "TEST-AC-01.01",
                 "parts": [
-                  { "name": "statement", "prose": "The system MUST require MFA." },
-                  { "name": "guidance", "prose": "Turn it on." }
+                  {
+                    "name": "statement",
+                    "prose": "The system MUST require MFA."
+                  },
+                  {
+                    "name": "guidance",
+                    "prose": "Turn it on."
+                  }
                 ]
               },
               {
@@ -43,16 +54,33 @@
                 "id": "TEST-AC-02",
                 "title": "Rotate keys",
                 "parts": [
-                  { "name": "objective", "prose": "Keys do not live forever." },
+                  {
+                    "name": "objective",
+                    "prose": "Keys do not live forever."
+                  },
                   {
                     "id": "TEST-AC-02_smt",
                     "name": "statement",
                     "prose": "Not an objective: there is one already.",
                     "parts": [
-                      { "id": "TEST-AC-02_smt.a", "name": "item", "prose": "Keys MUST expire." },
-                      { "name": "recommendation", "prose": "A year at most." },
-                      { "id": "other.b", "name": "item", "prose": "Keys MUST be rotated." },
-                      { "name": "item", "prose": "   " }
+                      {
+                        "id": "TEST-AC-02_smt.a",
+                        "name": "item",
+                        "prose": "Keys MUST expire."
+                      },
+                      {
+                        "name": "recommendation",
+                        "prose": "A year at most."
+                      },
+                      {
+                        "id": "other.b",
+                        "name": "item",
+                        "prose": "Keys MUST be rotated."
+                      },
+                      {
+                        "name": "item",
+                        "prose": "   "
+                      }
                     ]
                   }
                 ]
@@ -67,8 +95,14 @@
         "id": "TEST-XX-01",
         "title": "Outside any group",
         "parts": [
-          { "name": "recommendation", "prose": "Nothing before it to attach to." },
-          { "name": "statement", "prose": "It MUST be done." }
+          {
+            "name": "recommendation",
+            "prose": "Nothing before it to attach to."
+          },
+          {
+            "name": "statement",
+            "prose": "It MUST be done."
+          }
         ]
       },
       {

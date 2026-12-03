@@ -6,6 +6,7 @@ package oscal
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -94,6 +95,36 @@ func TestParts(t *testing.T) {
 	require.Empty(t, fw.Control("TEST-XX-02").Requirements)
 }
 
+// A catalog of any 1.x version reads the same: what the document says its
+// version is does not matter, nor do fields the types do not know.
+func TestOSCALVersions(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(testCatalog)
+	require.NoError(t, err)
+	expect, err := Parse(data)
+	require.NoError(t, err)
+
+	for _, version := range []string{"1.0.0", "1.0.4", "1.1.2", "1.2.3", "1.9.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			var doc map[string]map[string]any
+			require.NoError(t, json.Unmarshal(data, &doc))
+			metadata, ok := doc["catalog"]["metadata"].(map[string]any)
+			require.True(t, ok)
+			metadata["oscal-version"] = version
+			metadata["field-of-a-later-version"] = map[string]any{"any": "thing"}
+			doc["catalog"]["section-of-a-later-version"] = []any{1, 2}
+			changed, err := json.Marshal(doc)
+			require.NoError(t, err)
+
+			fw, err := Parse(changed)
+			require.NoError(t, err)
+			fw.Source.Digest = expect.Source.Digest
+			require.Equal(t, expect, fw)
+		})
+	}
+}
+
 func TestIsCatalog(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(testCatalog)
@@ -124,6 +155,7 @@ func TestParseErrors(t *testing.T) {
 		{"profile", `{"profile": {"uuid": "x"}}`, ErrNotCatalog},
 		{"null-catalog", `{"catalog": null}`, ErrNotCatalog},
 		{"catalog-not-an-object", `{"catalog": "x"}`, ErrNotCatalog},
+		{"date-not-a-date", `{"catalog": {"metadata": {"last-modified": "yesterday"}}}`, ErrNotCatalog},
 		{
 			"control-defined-twice",
 			`{"catalog": {"controls": [{"id": "A"}, {"id": "A"}]}}`,

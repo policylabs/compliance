@@ -1,3 +1,5 @@
+github.com/defenseunicorns/go-oscal v0.7.2 h1:nsokNYpDAopub3R0QQOKQuH28jfm62iA4NPy68bIQFA=
+github.com/defenseunicorns/go-oscal v0.7.2/go.mod h1:2VGbt7jOZ8VfcmWg7Mg9m9NKpLtl/LXAqTWDzcH0qms=
 github.com/gemaraproj/go-gemara v0.13.0 h1:RE182eh+Cb8mj0AASIu5mOlLva/cZ8u9eGaq+KJ9OJE=
 github.com/gemaraproj/go-gemara v0.13.0/go.mod h1:IkLkFDEHnEtXfLBmPF4Usa7cWED1EakoXE254607ptA=
 github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=

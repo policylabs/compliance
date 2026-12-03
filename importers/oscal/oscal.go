@@ -22,8 +22,8 @@
 //     Otherwise it is numbered in the control: <control>.01, <control>.02.
 //
 // OSCAL catalogs have no profiles, so every requirement applies everywhere.
-// Only catalogs written as JSON are read. OSCAL profile documents, which
-// select controls from a catalog, are not.
+// Catalogs of any OSCAL 1.x version are read, written as JSON. OSCAL
+// profile documents, which select controls from a catalog, are not.
 package oscal
 
 import (
@@ -35,6 +35,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	oscal "github.com/defenseunicorns/go-oscal/src/types/oscal-1-2-3"
 
 	"github.com/policylabs/compliance"
 )
@@ -57,45 +59,12 @@ const (
 	partRecommendation = "recommendation"
 )
 
-// The subset of an OSCAL catalog that is read.
-type (
-	document struct {
-		Catalog *catalog `json:"catalog"`
-	}
-
-	catalog struct {
-		Metadata metadata  `json:"metadata"`
-		Groups   []group   `json:"groups"`
-		Controls []control `json:"controls"`
-	}
-
-	metadata struct {
-		Title   string `json:"title"`
-		Version string `json:"version"`
-	}
-
-	group struct {
-		ID       string    `json:"id"`
-		Class    string    `json:"class"`
-		Title    string    `json:"title"`
-		Controls []control `json:"controls"`
-		Groups   []group   `json:"groups"`
-	}
-
-	control struct {
-		ID       string    `json:"id"`
-		Title    string    `json:"title"`
-		Parts    []part    `json:"parts"`
-		Controls []control `json:"controls"`
-	}
-
-	part struct {
-		ID    string `json:"id"`
-		Name  string `json:"name"`
-		Prose string `json:"prose"`
-		Parts []part `json:"parts"`
-	}
-)
+// document is an OSCAL document holding a catalog. Documents of any 1.x
+// version are read into the types of the latest: fields they lack stay
+// empty and those the types do not know are ignored.
+type document struct {
+	Catalog *oscal.Catalog `json:"catalog"`
+}
 
 type options struct {
 	uri string
@@ -168,13 +137,13 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 		},
 	}
 
-	for i := range cat.Groups {
-		addGroup(fw, &cat.Groups[i])
+	for i := range list(cat.Groups) {
+		addGroup(fw, &list(cat.Groups)[i])
 	}
-	if len(cat.Controls) > 0 {
+	if controls := list(cat.Controls); len(controls) > 0 {
 		fw.Groups = append(fw.Groups, &compliance.Group{ID: ungrouped, Title: fw.Title})
-		for i := range cat.Controls {
-			fw.Controls = append(fw.Controls, toControl(ungrouped, &cat.Controls[i]))
+		for i := range controls {
+			fw.Controls = append(fw.Controls, toControl(ungrouped, &controls[i]))
 		}
 	}
 
@@ -184,24 +153,32 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 	return fw, nil
 }
 
+// list returns the elements of an optional list of an OSCAL document.
+func list[T any](l *[]T) []T {
+	if l == nil {
+		return nil
+	}
+	return *l
+}
+
 // addGroup adds a group and its controls to the framework. The groups of a
 // framework are flat, so a nested group becomes one of its own.
-func addGroup(fw *compliance.Framework, g *group) {
+func addGroup(fw *compliance.Framework, g *oscal.Group) {
 	fw.Groups = append(fw.Groups, &compliance.Group{
 		ID:          g.ID,
 		Title:       strings.TrimSpace(g.Title),
 		Description: g.Class,
 	})
-	for i := range g.Controls {
-		fw.Controls = append(fw.Controls, toControl(g.ID, &g.Controls[i]))
+	for i := range list(g.Controls) {
+		fw.Controls = append(fw.Controls, toControl(g.ID, &list(g.Controls)[i]))
 	}
-	for i := range g.Groups {
-		addGroup(fw, &g.Groups[i])
+	for i := range list(g.Groups) {
+		addGroup(fw, &list(g.Groups)[i])
 	}
 }
 
 // toControl reads a control of the catalog and its requirements.
-func toControl(groupID string, c *control) *compliance.Control {
+func toControl(groupID string, c *oscal.Control) *compliance.Control {
 	ret := &compliance.Control{
 		ID:    c.ID,
 		Title: strings.TrimSpace(c.Title),
@@ -210,15 +187,14 @@ func toControl(groupID string, c *control) *compliance.Control {
 
 	// Nested controls are the requirements, and the statement of the
 	// control is its objective.
-	if len(c.Controls) > 0 {
-		for i := range c.Parts {
-			p := &c.Parts[i]
+	if nested := list(c.Controls); len(nested) > 0 {
+		for _, p := range list(c.Parts) {
 			if (p.Name == partStatement || p.Name == partObjective) && ret.Objective == "" {
 				ret.Objective = strings.TrimSpace(p.Prose)
 			}
 		}
-		for i := range c.Controls {
-			ret.Requirements = append(ret.Requirements, toRequirement(c.ID, i+1, &c.Controls[i]))
+		for i := range nested {
+			ret.Requirements = append(ret.Requirements, toRequirement(c.ID, i+1, &nested[i]))
 		}
 		return ret
 	}
@@ -226,17 +202,17 @@ func toControl(groupID string, c *control) *compliance.Control {
 	// Otherwise the requirements are the parts that have prose and no
 	// parts of their own.
 	n := 0
-	var walk func(parts []part)
-	walk = func(parts []part) {
+	var walk func(parts []oscal.Part)
+	walk = func(parts []oscal.Part) {
 		for i := range parts {
 			p := &parts[i]
 			prose := strings.TrimSpace(p.Prose)
 			switch {
-			case len(p.Parts) > 0:
+			case len(list(p.Parts)) > 0:
 				if (p.Name == partObjective || p.Name == partStatement) && ret.Objective == "" {
 					ret.Objective = prose
 				}
-				walk(p.Parts)
+				walk(list(p.Parts))
 			case p.Name == partObjective && ret.Objective == "":
 				ret.Objective = prose
 			case p.Name == partRecommendation && len(ret.Requirements) > 0:
@@ -250,17 +226,16 @@ func toControl(groupID string, c *control) *compliance.Control {
 			}
 		}
 	}
-	walk(c.Parts)
+	walk(list(c.Parts))
 	return ret
 }
 
 // toRequirement reads a control nested in another as a requirement of it:
 // its statement is the text, its guidance the recommendation. One with no
 // statement takes its title as the text.
-func toRequirement(controlID string, n int, sub *control) *compliance.Requirement {
+func toRequirement(controlID string, n int, sub *oscal.Control) *compliance.Requirement {
 	ret := &compliance.Requirement{ID: requirementID(controlID, sub.ID, n)}
-	for i := range sub.Parts {
-		p := &sub.Parts[i]
+	for _, p := range list(sub.Parts) {
 		switch p.Name {
 		case partStatement:
 			ret.Text = strings.TrimSpace(p.Prose)
