@@ -10,9 +10,9 @@ import (
 
 	"github.com/policylabs/attestation"
 	papi "github.com/policylabs/policy/api/v1"
-	sapi "github.com/policylabs/signer/api/v1"
 
 	"github.com/policylabs/compliance"
+	"github.com/policylabs/compliance/evidence/internal/describe"
 )
 
 // The predicate types of the attestations AMPEL writes its evaluation
@@ -53,14 +53,9 @@ func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.
 	if envelope == nil || envelope.GetStatement() == nil {
 		return nil, fmt.Errorf("%w: no statement", ErrNotResults)
 	}
-	statement := envelope.GetStatement()
-	if statement.GetVerification() == nil && envelope.GetVerification() != nil {
-		att := describe(statement)
-		verification(att, envelope.GetVerification())
-		// Before the options given, which have the last word
-		opts = append([]Option{WithAttestation(att)}, opts...)
-	}
-	return FromStatement(statement, opts...)
+	// Before the options given, which have the last word
+	opts = append([]Option{WithAttestation(describe.Envelope(envelope))}, opts...)
+	return FromStatement(envelope.GetStatement(), opts...)
 }
 
 // FromStatement returns the evidence in the AMPEL results a statement
@@ -89,44 +84,6 @@ func FromStatement(statement attestation.Statement, opts ...Option) ([]*complian
 		return nil, fmt.Errorf("%w: results of an unknown kind, %T", ErrNotResults, results)
 	}
 
-	opts = append([]Option{WithAttestation(describe(statement))}, opts...)
+	opts = append([]Option{WithAttestation(describe.Statement(statement))}, opts...)
 	return FromResults(results, opts...), nil
-}
-
-// describe returns what a statement says of the attestation it is.
-func describe(statement attestation.Statement) *compliance.Attestation {
-	att := &compliance.Attestation{
-		PredicateType: string(statement.GetPredicateType()),
-	}
-	predicate := statement.GetPredicate()
-	if origin := predicate.GetOrigin(); origin != nil {
-		att.URI = origin.GetUri()
-		att.Digest = origin.GetDigest()
-	}
-
-	// The statement knows of its signature when it was read from a
-	// signed envelope. The predicate may have been told on its own.
-	if v := statement.GetVerification(); v != nil {
-		verification(att, v)
-	} else if v := predicate.GetVerification(); v != nil {
-		verification(att, v)
-	}
-	return att
-}
-
-// verification records in an attestation what a verification found.
-func verification(att *compliance.Attestation, v attestation.Verification) {
-	att.Verified = v.GetVerified()
-	if !att.Verified {
-		return
-	}
-	sv, ok := v.(*sapi.Verification)
-	if !ok {
-		return
-	}
-	for _, identity := range sv.GetSignature().GetIdentities() {
-		if principal := identity.Principal(); principal != "" && !slices.Contains(att.Signers, principal) {
-			att.Signers = append(att.Signers, principal)
-		}
-	}
 }
