@@ -53,8 +53,16 @@ func WithURI(uri string) Option {
 }
 
 // ParseFile reads the framework a gemara control catalog file defines,
-// written as YAML or JSON. See Parse.
+// written as YAML or JSON. See Parse. When the path is a directory it is
+// read as ParseDir does.
 func ParseFile(path string, opts ...Option) (*compliance.Framework, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading framework file: %w", err)
+	}
+	if info.IsDir() {
+		return ParseDir(path, opts...)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading framework file: %w", err)
