@@ -6,7 +6,9 @@ require (
 	github.com/defenseunicorns/go-oscal v0.7.2
 	github.com/gemaraproj/go-gemara v0.13.0
 	github.com/in-toto/attestation v1.2.0
+	github.com/policylabs/attestation v0.3.1-0.20261128004528-b7a004636137
 	github.com/policylabs/policy v0.6.1-0.20261202205008-3ff625e4e4d9
+	github.com/policylabs/signer v0.7.0
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/protobuf v1.36.12
 )
@@ -66,8 +68,6 @@ require (
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/pjbgf/sha1cd v0.7.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/policylabs/attestation v0.3.1-0.20261128004528-b7a004636137 // indirect
-	github.com/policylabs/signer v0.7.0 // indirect
 	github.com/secure-systems-lab/go-securesystemslib v0.11.1 // indirect
 	github.com/sergi/go-diff v1.4.0 // indirect
 	github.com/shibumi/go-pathspec v1.3.0 // indirect
