@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package loader
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/policylabs/compliance"
+	"github.com/policylabs/compliance/importers/gemara"
+	"github.com/policylabs/compliance/importers/oscal"
+)
+
+const (
+	gemaraFile = "../importers/gemara/testdata/catalog.gemara.yaml"
+	gemaraDir  = "../importers/gemara/testdata/split"
+	oscalFile  = "../importers/oscal/testdata/catalog.oscal.json"
+)
+
+func read(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return data
+}
+
+func digest(data []byte) map[string]string {
+	sum := sha256.Sum256(data)
+	return map[string]string{"sha256": hex.EncodeToString(sum[:])}
+}
+
+// serve returns a server with the test documents.
+func serve(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/fw.gemara.yaml", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(read(t, gemaraFile)) //nolint:errcheck // test server
+	})
+	// The format is told by the content, not by the name
+	mux.HandleFunc("/framework", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(read(t, oscalFile)) //nolint:errcheck // test server
+	})
+	mux.HandleFunc("/page.html", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<html><body>Not a framework</body></html>")) //nolint:errcheck // test server
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestLoadURL(t *testing.T) {
+	t.Parallel()
+	server := serve(t)
+
+	t.Run("gemara", func(t *testing.T) {
+		t.Parallel()
+		location := server.URL + "/fw.gemara.yaml"
+		fw, err := Load(t.Context(), location, WithLevels([]string{"maturity-1", "maturity-2"}))
+		require.NoError(t, err)
+		require.Equal(t, "test-framework", fw.ID)
+		require.Equal(t, &compliance.Source{
+			URI: location, Format: gemara.Format, Digest: digest(read(t, gemaraFile)),
+		}, fw.Source)
+		require.Equal(t, [][]string{{"maturity-1", "maturity-2"}}, fw.Levels)
+	})
+
+	t.Run("oscal", func(t *testing.T) {
+		t.Parallel()
+		location := server.URL + "/framework"
+		fw, err := Load(t.Context(), location)
+		require.NoError(t, err)
+		require.Equal(t, "test-framework-oscal", fw.ID)
+		require.Equal(t, &compliance.Source{
+			URI: location, Format: oscal.Format, Digest: digest(read(t, oscalFile)),
+		}, fw.Source)
+	})
+
+	// A mirror of a definition published elsewhere
+	t.Run("stated-uri", func(t *testing.T) {
+		t.Parallel()
+		fw, err := Load(t.Context(), server.URL+"/framework", WithURI("https://example.com/canonical.json"))
+		require.NoError(t, err)
+		require.Equal(t, "https://example.com/canonical.json", fw.Source.URI)
+	})
+
+	t.Run("not-found", func(t *testing.T) {
+		t.Parallel()
+		_, err := Load(t.Context(), server.URL+"/missing")
+		require.ErrorContains(t, err, "404")
+	})
+
+	t.Run("not-a-framework", func(t *testing.T) {
+		t.Parallel()
+		_, err := Load(t.Context(), server.URL+"/page.html")
+		require.ErrorIs(t, err, ErrUnknownFormat)
+	})
+
+	t.Run("too-large", func(t *testing.T) {
+		t.Parallel()
+		size := int64(len(read(t, oscalFile)))
+		_, err := Load(t.Context(), server.URL+"/framework", WithMaxSize(size-1))
+		require.ErrorIs(t, err, ErrTooLarge)
+
+		_, err = Load(t.Context(), server.URL+"/framework", WithMaxSize(size))
+		require.NoError(t, err, "a document of the size allowed is read")
+	})
+
+	t.Run("client", func(t *testing.T) {
+		t.Parallel()
+		client := &http.Client{Transport: roundTripper(func(*http.Request) (*http.Response, error) {
+			return nil, http.ErrHandlerTimeout
+		})}
+		_, err := Load(t.Context(), server.URL+"/framework", WithHTTPClient(client))
+		require.ErrorIs(t, err, http.ErrHandlerTimeout)
+	})
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (rt roundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	return rt(r)
+}
+
+func TestLoadPath(t *testing.T) {
+	t.Parallel()
+	abs, err := filepath.Abs(oscalFile)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, location, id, format string
+		hasDigest                  bool
+	}{
+		{"gemara-file", gemaraFile, "test-framework", gemara.Format, true},
+		{"gemara-directory", gemaraDir, "test-framework", gemara.Format, false},
+		{"oscal-file", oscalFile, "test-framework-oscal", oscal.Format, true},
+		{"file-url", "file://" + filepath.ToSlash(abs), "test-framework-oscal", oscal.Format, true},
+		{"file-url-localhost", "file://localhost" + filepath.ToSlash(abs), "test-framework-oscal", oscal.Format, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fw, err := Load(t.Context(), tc.location)
+			require.NoError(t, err)
+			require.Equal(t, tc.id, fw.ID)
+			require.Equal(t, tc.format, fw.Source.Format)
+			require.Empty(t, fw.Source.URI, "a path identifies nothing")
+			require.Equal(t, tc.hasDigest, len(fw.Source.Digest) > 0)
+		})
+	}
+
+	// The URI of a local copy is stated
+	fw, err := Load(t.Context(), gemaraDir, WithURI("https://example.com/fw/"))
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/fw/", fw.Source.URI)
+}
+
+func TestLoadErrors(t *testing.T) {
+	t.Parallel()
+	_, err := Load(t.Context(), "testdata/missing.yaml")
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	_, err = Load(t.Context(), "git+https://github.com/example/frameworks@main#fw.yaml")
+	require.ErrorIs(t, err, ErrUnsupportedLocation)
+
+	_, err = Load(t.Context(), "file://elsewhere.example.com/fw.yaml")
+	require.ErrorIs(t, err, ErrUnsupportedLocation)
+
+	// A directory with nothing to read
+	_, err = Load(t.Context(), t.TempDir())
+	require.ErrorIs(t, err, ErrUnknownFormat)
+
+	// A framework that is read but does not hold together is not one of
+	// an unknown format
+	_, err = Load(t.Context(), gemaraFile, WithLevels([]string{"maturity-9"}))
+	require.ErrorIs(t, err, compliance.ErrInvalidFramework)
+	require.NotErrorIs(t, err, ErrUnknownFormat)
+
+	// OSCAL catalogs have no profiles to be levels
+	_, err = Load(t.Context(), oscalFile, WithLevels([]string{"maturity-1"}))
+	require.ErrorContains(t, err, "no profiles")
+}
+
+func TestParse(t *testing.T) {
+	t.Parallel()
+	fw, err := Parse(read(t, gemaraFile), WithURI("https://example.com/fw.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, gemara.Format, fw.Source.Format)
+	require.Equal(t, "https://example.com/fw.yaml", fw.Source.URI)
+
+	fw, err = Parse(read(t, oscalFile))
+	require.NoError(t, err)
+	require.Equal(t, oscal.Format, fw.Source.Format)
+
+	_, err = Parse([]byte("just some text"))
+	require.ErrorIs(t, err, ErrUnknownFormat)
+
+	_, err = Parse(nil)
+	require.ErrorIs(t, err, ErrUnknownFormat)
+}
