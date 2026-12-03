@@ -5,8 +5,13 @@ package compliance
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 )
+
+// ErrUnknownControl is the error of naming a control or a requirement the
+// framework does not have.
+var ErrUnknownControl = errors.New("unknown control")
 
 // The statuses a check adds to those of an evaluation, for what is asked
 // of a subject and was not answered by one.
@@ -22,9 +27,15 @@ const (
 	// StatusPartial is the status of a control with requirements that
 	// passed and others no evidence says anything of.
 	StatusPartial = "PARTIAL"
+
+	// StatusSkipped is the status of a requirement or a control the
+	// caller of the check asked to leave out of it. It is not the status
+	// of an evaluation that was skipped, which is StatusSkip.
+	StatusSkipped = "SKIPPED"
 )
 
-// Options say what a check is of.
+// Options say what a check is of. A check with no options is of the whole
+// framework, with all the evidence.
 type Options struct {
 	// Profile is the profile of the framework to check, empty for the
 	// whole framework. A profile that is a level includes the ones below
@@ -41,6 +52,18 @@ type Options struct {
 	// for evidence that does not declare the definition of its
 	// framework. See Matcher.
 	Aliases []string
+
+	// AllowNotEvaluated keeps requirements nothing says were evaluated
+	// from failing the check. They are reported as not evaluated all
+	// the same, and the report is marked as not complete.
+	AllowNotEvaluated bool
+
+	// Skip lists controls and requirements to leave out of the check,
+	// by their id in the framework. They are reported as skipped and
+	// count neither for nor against the subject, whatever the evidence
+	// says of them. Skipping a control skips its requirements. Naming
+	// one the framework does not have is an error.
+	Skip []string
 }
 
 // Report is the outcome of checking a framework against evidence.
@@ -58,9 +81,20 @@ type Report struct {
 	// SOFTFAIL when some only did unenforced. Otherwise it is FAIL: a
 	// requirement failed, or nothing says it was evaluated.
 	//
-	// It is NOT_APPLICABLE when the framework asks for nothing in the
-	// profile, so nothing could be checked.
+	// When requirements that were not evaluated are allowed they do not
+	// fail the check: the status is that of the ones that were, and
+	// NOT_EVALUATED when none was.
+	//
+	// It is NOT_APPLICABLE when nothing is asked for, so nothing could
+	// be checked: the framework has no requirements in the profile, or
+	// all of them were skipped.
 	Status string
+
+	// Complete is set when everything asked for was evaluated. A check
+	// that allows requirements that were not evaluated can pass without
+	// being complete: the subject was not shown to meet the framework,
+	// only not to fail what was evaluated of it.
+	Complete bool
 
 	// Controls are the controls of the framework, all of them and in
 	// its order, with what the evidence says of each.
@@ -94,7 +128,9 @@ type ControlReport struct {
 	//     evaluated;
 	//   - NOT_EVALUATED when nothing says any of it was evaluated;
 	//   - NOT_APPLICABLE when it is retired or asks for nothing in the
-	//     profile.
+	//     profile;
+	//   - SKIPPED when it, or every requirement it asks for, was left out
+	//     of the check.
 	//
 	// A control with no requirements takes its status from the evidence
 	// about it.
@@ -116,8 +152,9 @@ type RequirementReport struct {
 
 	// Status of the requirement: FAIL when any evidence of it failed,
 	// otherwise SOFTFAIL when any soft failed, otherwise PASS when any
-	// passed. NOT_EVALUATED when there is none, and NOT_APPLICABLE when
-	// the requirement is not asked for.
+	// passed. NOT_EVALUATED when there is none, NOT_APPLICABLE when the
+	// requirement is not asked for, and SKIPPED when it was left out of
+	// the check.
 	Status string
 
 	// Evidence is the evidence about the requirement.
@@ -140,11 +177,20 @@ type RequirementReport struct {
 // that has none of its own: whoever bound a policy to the control said it
 // checks the control. A failure of the control as a whole fails it
 // whatever its requirements say.
-func Check(fw *Framework, evidence []*Evidence, opts Options) (*Report, error) {
+func Check(fw *Framework, evidence []*Evidence, opts *Options) (*Report, error) {
 	if fw == nil {
 		return nil, errors.New("no framework to check")
 	}
+	if opts == nil {
+		opts = &Options{}
+	}
 	scope, err := fw.Scope(opts.Profile)
+	if err != nil {
+		return nil, err
+	}
+
+	matcher := NewMatcher(fw, opts.Aliases...)
+	skipControls, skipRequirements, err := matcher.skips(opts.Skip)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +202,6 @@ func Check(fw *Framework, evidence []*Evidence, opts Options) (*Report, error) {
 	}
 
 	// Sort the evidence into the places of the framework it is about
-	matcher := NewMatcher(fw, opts.Aliases...)
 	onControls := map[*Control]*placed{}
 	onRequirements := map[*Requirement]*placed{}
 	for _, e := range evidence {
@@ -183,7 +228,7 @@ func Check(fw *Framework, evidence []*Evidence, opts Options) (*Report, error) {
 		}
 	}
 
-	asked := false
+	softFailed := false
 	statuses := make([]string, 0, len(fw.Controls))
 	for _, control := range fw.Controls {
 		cr := &ControlReport{Control: control}
@@ -192,6 +237,7 @@ func Check(fw *Framework, evidence []*Evidence, opts Options) (*Report, error) {
 		}
 		whole := rollup(cr.Evidence)
 
+		skipped := 0
 		applicable := make([]string, 0, len(control.Requirements))
 		for _, requirement := range control.Requirements {
 			rr := &RequirementReport{Requirement: requirement, Status: StatusNotApplicable}
@@ -200,6 +246,11 @@ func Check(fw *Framework, evidence []*Evidence, opts Options) (*Report, error) {
 			}
 			cr.Requirements = append(cr.Requirements, rr)
 			if !scope.Applies(control, requirement) {
+				continue
+			}
+			if skipControls[control] || skipRequirements[requirement] {
+				rr.Status = StatusSkipped
+				skipped++
 				continue
 			}
 			rr.Status = rollup(rr.Evidence)
@@ -211,26 +262,69 @@ func Check(fw *Framework, evidence []*Evidence, opts Options) (*Report, error) {
 		}
 
 		cr.Status = controlStatus(control, whole, applicable)
-		if cr.Status != StatusNotApplicable {
-			asked = true
+		switch {
+		case control.Retired:
+		case skipControls[control], len(applicable) == 0 && skipped > 0:
+			// Left out whole, or in everything it asks for
+			cr.Status = StatusSkipped
+		}
+		if cr.Status != StatusNotApplicable && cr.Status != StatusSkipped {
 			statuses = append(statuses, cr.Status)
+			// A partial control can have requirements that soft
+			// failed, which its status does not say
+			if whole == StatusSoftFail || slices.Contains(applicable, StatusSoftFail) {
+				softFailed = true
+			}
 		}
 		report.Controls = append(report.Controls, cr)
 	}
 
-	switch {
-	case !asked:
-		report.Status = StatusNotApplicable
-	case slices.ContainsFunc(statuses, func(s string) bool {
-		return s == StatusFail || s == StatusPartial || s == StatusNotEvaluated
-	}):
-		report.Status = StatusFail
-	case slices.Contains(statuses, StatusSoftFail):
-		report.Status = StatusSoftFail
-	default:
-		report.Status = StatusPass
-	}
+	report.Status, report.Complete = frameworkStatus(statuses, softFailed, opts.AllowNotEvaluated)
 	return report, nil
+}
+
+// frameworkStatus returns the status of a check from those of the controls
+// it asks for, and if all of what they ask for was evaluated. softFailed
+// says if any of what was evaluated soft failed.
+func frameworkStatus(controls []string, softFailed, allowNotEvaluated bool) (status string, complete bool) {
+	if len(controls) == 0 {
+		return StatusNotApplicable, false
+	}
+	has := func(status string) bool {
+		return slices.Contains(controls, status)
+	}
+	complete = !has(StatusPartial) && !has(StatusNotEvaluated)
+
+	switch {
+	case has(StatusFail), !complete && !allowNotEvaluated:
+		return StatusFail, complete
+	case !has(StatusPass) && !has(StatusSoftFail) && !has(StatusPartial):
+		// Allowed or not, nothing at all was evaluated
+		return StatusNotEvaluated, complete
+	case softFailed:
+		return StatusSoftFail, complete
+	default:
+		return StatusPass, complete
+	}
+}
+
+// skips resolves the ids of the controls and requirements to leave out of
+// a check. Ids are compared as the matcher compares them.
+func (m *Matcher) skips(ids []string) (controls map[*Control]bool, requirements map[*Requirement]bool, err error) {
+	controls = map[*Control]bool{}
+	requirements = map[*Requirement]bool{}
+	for _, id := range ids {
+		if c, ok := m.controls[normalize(id)]; ok {
+			controls[c] = true
+			continue
+		}
+		if r, ok := m.requirements[normalize(id)]; ok {
+			requirements[r.requirement] = true
+			continue
+		}
+		return nil, nil, fmt.Errorf("%w: %q, asked to be skipped, is not in the framework", ErrUnknownControl, id)
+	}
+	return controls, requirements, nil
 }
 
 // controlStatus returns the status of a control from that of the evidence
