@@ -269,10 +269,14 @@ func TestLoadProfilePath(t *testing.T) {
 	require.Equal(t, "test-profile-oscal", fw.ID)
 	require.Equal(t, []string{"TEST-AC-01", "TEST-XX-01"}, controlIDs(fw))
 	require.Len(t, fw.Control("TEST-AC-01").Requirements, 2)
+	// The catalog it imports is a file, which identifies nothing
 	require.Equal(t, &compliance.Source{
 		URI:    "https://example.com/profile.json",
 		Format: oscal.Format,
 		Digest: digest(read(t, path)),
+		Imports: []*compliance.Source{
+			{Format: oscal.Format, Digest: digest(read(t, oscalFile))},
+		},
 	}, fw.Source)
 
 	abs, err := filepath.Abs(oscalFile)
@@ -362,8 +366,19 @@ func TestLoadProfileURL(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, fw.Controls, 4)
 			require.Equal(t, location, fw.Source.URI)
+			// The framework is also the one of the catalog it imports,
+			// by the URL it was fetched from
+			require.Contains(t, fw.Source.URIs(), server.URL+"/catalogs/catalog.json")
+			require.Equal(t, location, fw.Source.URIs()[0])
 		})
 	}
+	fw, err := Load(t.Context(), server.URL+"/profiles/of-profile.json")
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		server.URL + "/profiles/of-profile.json",
+		server.URL + "/profiles/relative.json",
+		server.URL + "/catalogs/catalog.json",
+	}, fw.Source.URIs())
 
 	for _, name := range []string{"file-url", "of-file-url"} {
 		_, err := Load(t.Context(), server.URL+"/profiles/"+name+".json")

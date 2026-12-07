@@ -28,12 +28,12 @@ func profileOf(imports string) []byte {
 // documents is a resolver of the documents it holds, by href.
 type documents map[string][]byte
 
-func (d documents) resolve(href string) ([]byte, Resolver, error) {
+func (d documents) resolve(href string) (*Import, error) {
 	data, ok := d[href]
 	if !ok {
-		return nil, nil, fmt.Errorf("no document at %q", href)
+		return nil, fmt.Errorf("no document at %q", href)
 	}
-	return data, nil, nil
+	return &Import{Data: data, URI: "https://example.com/" + href}, nil
 }
 
 // testDocuments returns the test catalog at catalog.json.
@@ -81,11 +81,18 @@ func TestParseProfile(t *testing.T) {
 	require.Equal(t, "test-profile", fw.ID)
 	require.Equal(t, "Test Profile", fw.Title)
 	require.Equal(t, "v1", fw.Version)
+	// Its source is the profile, with the catalog it imports
 	sum := sha256.Sum256(data)
+	imported := sha256.Sum256(docs["catalog.json"])
 	require.Equal(t, &compliance.Source{
 		URI:    "https://example.com/profile.json",
 		Format: Format,
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
+		Imports: []*compliance.Source{{
+			URI:    "https://example.com/catalog.json",
+			Format: Format,
+			Digest: map[string]string{"sha256": hex.EncodeToString(imported[:])},
+		}},
 	}, fw.Source)
 
 	// Including it all gives the framework of the catalog
@@ -235,6 +242,11 @@ func TestProfileOfProfile(t *testing.T) {
 		"TEST-AC-02": {"TEST-AC-02_smt.a", "TEST-AC-02.02"},
 	}, shape(fw))
 
+	// The source records the profile imported, and what it imports
+	require.Equal(t, []string{"https://example.com/base.json", "https://example.com/catalog.json"}, fw.Source.URIs())
+	require.Len(t, fw.Source.Imports, 1)
+	require.Len(t, fw.Source.Imports[0].Imports, 1)
+
 	// What the base left out cannot be selected
 	fw, err = ParseProfile(profileOf(
 		`{"href": "base.json", "include-controls": [{"with-ids": ["TEST-AC-02", "TEST-XX-01"]}]}`,
@@ -245,16 +257,20 @@ func TestProfileOfProfile(t *testing.T) {
 	// The imports of a document are fetched with the resolver it came with
 	other := documents{"catalog.json": docs["catalog.json"]}
 	calls := 0
-	resolve := func(href string) ([]byte, Resolver, error) {
+	resolve := func(href string) (*Import, error) {
 		calls++
 		if href != "there/base.json" {
-			return nil, nil, fmt.Errorf("unexpected import %q", href)
+			return nil, fmt.Errorf("unexpected import %q", href)
 		}
-		return docs["base.json"], other.resolve, nil
+		return &Import{Data: docs["base.json"], Resolver: other.resolve}, nil
 	}
-	_, err = ParseProfile(profileOf(`{"href": "there/base.json", "include-all": {}}`), resolve)
+	fw, err = ParseProfile(profileOf(`{"href": "there/base.json", "include-all": {}}`), resolve)
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
+	// An import fetched from nowhere that identifies it has no URI
+	require.Empty(t, fw.Source.Imports[0].URI)
+	require.NotEmpty(t, fw.Source.Imports[0].Digest)
+	require.Equal(t, []string{"https://example.com/catalog.json"}, fw.Source.URIs())
 
 	// Profiles that import each other end
 	docs["loop.json"] = profileOf(`{"href": "loop.json", "include-all": {}}`)
@@ -314,9 +330,12 @@ func TestProfileErrors(t *testing.T) {
 	require.ErrorContains(t, err, "not an OSCAL catalog or profile")
 	_, err = ParseProfile(profileOf(all), nil)
 	require.ErrorContains(t, err, "no resolver")
-	failing := func(string) ([]byte, Resolver, error) { return nil, nil, errors.New("offline") }
+	failing := func(string) (*Import, error) { return nil, errors.New("offline") }
 	_, err = ParseProfile(profileOf(all), failing)
 	require.ErrorContains(t, err, "offline")
+	nothing := func(string) (*Import, error) { return nil, nil } //nolint:nilnil // a resolver gone wrong
+	_, err = ParseProfile(profileOf(all), nothing)
+	require.ErrorContains(t, err, "no document")
 
 	// A profile that selects nothing defines no framework
 	_, err = ParseProfile(profileOf(`{"href": "catalog.json", "include-controls": [{"with-ids": ["NOPE"]}]}`), docs.resolve)

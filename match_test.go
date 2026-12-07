@@ -166,6 +166,48 @@ func TestMatch(t *testing.T) {
 	require.Nil(t, NewMatcher(matchFramework()).Match(nil))
 }
 
+// Evidence that declares the definition of a document the framework
+// imports is about the framework: the controls of a catalog are the same
+// ones in a profile of it.
+func TestMatchImports(t *testing.T) {
+	t.Parallel()
+	const (
+		profileURI = "https://example.com/profile.json"
+		baseURI    = "https://example.com/base.json"
+	)
+	fw := matchFramework()
+	fw.Source = &Source{
+		URI: profileURI,
+		Imports: []*Source{
+			{URI: baseURI, Imports: []*Source{{URI: matchURI}, {}}},
+			{URI: matchURI},
+		},
+	}
+	require.Equal(t, []string{profileURI, baseURI, matchURI}, fw.Source.URIs())
+
+	for _, uri := range fw.Source.URIs() {
+		match := NewMatcher(fw).Match(evidenceOf(uri, "baseline", "", "07", ""))
+		require.NotNil(t, match, uri)
+		require.Equal(t, ByDefinition, match.By)
+	}
+
+	// Another definition is still another framework
+	require.Nil(t, NewMatcher(fw).Match(evidenceOf("https://example.com/other.json", "OSPS", "AC", "03", "")))
+
+	// A control the profile did not select is not of the framework
+	require.Nil(t, NewMatcher(fw).Match(evidenceOf(matchURI, "OSPS", "AC", "99", "")))
+
+	// A framework with no URI of its own is told by those it imports
+	fw.Source.URI = ""
+	match := NewMatcher(fw).Match(evidenceOf(matchURI, "baseline", "", "07", ""))
+	require.NotNil(t, match)
+	require.Equal(t, ByDefinition, match.By)
+	require.Nil(t, NewMatcher(fw).Match(evidenceOf(profileURI, "OSPS", "AC", "03", "")))
+
+	var none *Source
+	require.Empty(t, none.URIs())
+}
+
 // A framework that was not read from a URI cannot be told by its
 // definition: evidence that declares one is matched by the other means.
 func TestMatchFrameworkWithNoURI(t *testing.T) {
