@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Check Copyright Boilerplates
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  check:
+    name: Boilerplate Check
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        extension:
+        - go
+        - yaml
+        - yml
+        include:
+        - extension: go
+          language: Go
+        - extension: yaml
+          language: YAML
+        - extension: yml
+          language: YAML
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: boilerplate-check-1
+        continue-on-error: true
+        uses: chainguard-dev/actions/boilerplate@c66754a60e304cf975e46082140547262fbe76f4 # v1.8.4
+        with:
+          boilerplate-directory: "./hack/boilerplates"
+          extension: ${{ matrix.extension }}
+          language: ${{ matrix.language }}
+
+      - id: boilerplate-check-2
+        if: steps.boilerplate-check-1.outcome == 'failure'
+        uses: chainguard-dev/actions/boilerplate@c66754a60e304cf975e46082140547262fbe76f4 # v1.8.4
+        with:
+          boilerplate-directory: "./hack/boilerplates"
+          extension: ${{ matrix.extension }}
+          language: ${{ matrix.language }}
