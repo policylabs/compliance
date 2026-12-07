@@ -46,8 +46,10 @@ type Match struct {
 // First, the framework. Evidence is about it when, in this order:
 //
 //   - it declares the definition of its framework, and it is the URI the
-//     framework was read from. When it declares another, it is evidence of
-//     another framework and nothing else is tried;
+//     framework was read from, or the one of a document its definition
+//     imports: a control of a catalog is the same one in the profiles
+//     that select it. When it declares another, it is evidence of another
+//     framework and nothing else is tried;
 //   - it names its framework by one of the aliases of the matcher, or by
 //     the id the definition gives itself;
 //   - its control written out in full (OSPS-AC-03) is one of the
@@ -66,6 +68,9 @@ type Matcher struct {
 	framework *Framework
 	aliases   map[string]bool
 
+	// definitions are the URIs that identify the framework.
+	definitions map[string]bool
+
 	// controls and requirements are those of the framework by their
 	// normalized id.
 	controls     map[string]*Control
@@ -83,9 +88,13 @@ type requirementOf struct {
 func NewMatcher(fw *Framework, aliases ...string) *Matcher {
 	m := &Matcher{
 		framework:    fw,
+		definitions:  map[string]bool{},
 		aliases:      map[string]bool{},
 		controls:     map[string]*Control{},
 		requirements: map[string]requirementOf{},
+	}
+	for _, uri := range fw.Source.URIs() {
+		m.definitions[uri] = true
 	}
 	for _, alias := range append(aliases, fw.ID) {
 		if alias != "" {
@@ -113,13 +122,9 @@ func (m *Matcher) Match(e *Evidence) *Match {
 	}
 
 	by := ByLabel
-	source := ""
-	if m.framework.Source != nil {
-		source = m.framework.Source.URI
-	}
 	switch {
-	case e.Framework.URI != "" && source != "":
-		if e.Framework.URI != source {
+	case e.Framework.URI != "" && len(m.definitions) > 0:
+		if !m.definitions[e.Framework.URI] {
 			return nil
 		}
 		by = ByDefinition

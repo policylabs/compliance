@@ -232,10 +232,10 @@ func loadPath(ctx context.Context, path string, o *options) (*compliance.Framewo
 // the network does not get to name files of the machine. A profile in a
 // file imports from files and from URLs.
 func importResolver(ctx context.Context, o *options, location string) oscal.Resolver {
-	return func(href string) ([]byte, oscal.Resolver, error) {
+	return func(href string) (*oscal.Import, error) {
 		target, remote, err := importLocation(location, href)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		var data []byte
 		if remote {
@@ -244,9 +244,14 @@ func importResolver(ctx context.Context, o *options, location string) oscal.Reso
 			data, err = os.ReadFile(target)
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		return data, importResolver(ctx, o, target), nil
+		// A URL identifies the document. A path does not.
+		ret := &oscal.Import{Data: data, Resolver: importResolver(ctx, o, target)}
+		if remote {
+			ret.URI = target
+		}
+		return ret, nil
 	}
 }
 

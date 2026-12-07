@@ -6,6 +6,7 @@ package compliance
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // ErrInvalidFramework is the error of a framework that does not hold
@@ -67,6 +68,33 @@ type Source struct {
 
 	// Format is the format the document was written in.
 	Format string
+
+	// Imports are the documents the definition was put together from,
+	// when it is not all in one: the catalogs an OSCAL profile selects
+	// its controls from, and the profiles between them. The controls of
+	// the framework are theirs, so what is said of a framework defined by
+	// one of them is said of this one too.
+	Imports []*Source
+}
+
+// URIs returns the locations that identify the framework of the source:
+// its own, and those of the documents it imports, at any depth.
+func (s *Source) URIs() []string {
+	if s == nil {
+		return nil
+	}
+	ret := []string{}
+	if s.URI != "" {
+		ret = append(ret, s.URI)
+	}
+	for _, imported := range s.Imports {
+		for _, uri := range imported.URIs() {
+			if !slices.Contains(ret, uri) {
+				ret = append(ret, uri)
+			}
+		}
+	}
+	return ret
 }
 
 // Profile is a subset of a framework that is applicable on its own.

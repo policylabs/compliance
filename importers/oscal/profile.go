@@ -67,12 +67,24 @@ const (
 // controls nested in the ones selected.
 const selectChildren = "yes"
 
-// Resolver returns the data of a document a profile imports, from the
-// href the profile gives. Relative hrefs are relative to the profile.
-//
-// With the data it returns the resolver of the imports of that document,
-// for when it is a profile itself. A nil one resolves them as its own.
-type Resolver func(href string) (data []byte, next Resolver, err error)
+// Resolver fetches a document a profile imports, from the href the
+// profile gives. Relative hrefs are relative to the profile.
+type Resolver func(href string) (*Import, error)
+
+// Import is a document a profile imports, as its resolver fetched it.
+type Import struct {
+	// Data is the document.
+	Data []byte
+
+	// URI is the location the document was fetched from, when it is one
+	// that identifies it: it is recorded in the source of the framework,
+	// which evidence about the document is then about too.
+	URI string
+
+	// Resolver fetches the imports of the document, for when it is a
+	// profile itself. When nil they are fetched as its own were.
+	Resolver Resolver
+}
 
 // profileDocument is an OSCAL document holding a profile.
 type profileDocument struct {
@@ -97,8 +109,8 @@ func IsProfile(data []byte) bool {
 // resolver fetches. The framework is validated.
 //
 // The framework is named after the profile: its id is made from the title
-// of the profile. Its source records the digest of the profile, not of the
-// documents it imports.
+// of the profile. Its source is the profile, and records the documents it
+// imports in turn: their digests and where they were fetched from.
 func ParseProfile(data []byte, resolve Resolver, opts ...Option) (*compliance.Framework, error) {
 	o := &options{}
 	for _, opt := range opts {
@@ -108,7 +120,8 @@ func ParseProfile(data []byte, resolve Resolver, opts ...Option) (*compliance.Fr
 	if err != nil {
 		return nil, err
 	}
-	cat, err := resolveProfile(profile, resolve, 0)
+	source := &compliance.Source{URI: o.uri, Format: Format, Digest: digestOf(data)}
+	cat, err := resolveProfile(profile, resolve, source, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -117,12 +130,12 @@ func ParseProfile(data []byte, resolve Resolver, opts ...Option) (*compliance.Fr
 		return nil, fmt.Errorf("%w: it selects no controls", ErrUnsupportedProfile)
 	}
 
+	return toFramework(cat, &profile.Metadata, source)
+}
+
+func digestOf(data []byte) map[string]string {
 	sum := sha256.Sum256(data)
-	return toFramework(cat, &profile.Metadata, &compliance.Source{
-		URI:    o.uri,
-		Format: Format,
-		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
-	})
+	return map[string]string{"sha256": hex.EncodeToString(sum[:])}
 }
 
 // readProfile reads a profile and checks it is one that can be resolved.
@@ -143,8 +156,9 @@ func readProfile(data []byte) (*oscal.Profile, error) {
 	return doc.Profile, nil
 }
 
-// resolveProfile returns the catalog of the controls a profile selects.
-func resolveProfile(profile *oscal.Profile, resolve Resolver, depth int) (*oscal.Catalog, error) {
+// resolveProfile returns the catalog of the controls a profile selects,
+// and records the documents it imports in its source.
+func resolveProfile(profile *oscal.Profile, resolve Resolver, source *compliance.Source, depth int) (*oscal.Catalog, error) {
 	if depth > maxImportDepth {
 		return nil, fmt.Errorf("%w: profiles import each other more than %d deep", ErrUnsupportedProfile, maxImportDepth)
 	}
@@ -159,29 +173,35 @@ func resolveProfile(profile *oscal.Profile, resolve Resolver, depth int) (*oscal
 		if err != nil {
 			return nil, err
 		}
-		data, next, err := resolve(href)
+		fetched, err := resolve(href)
 		if err != nil {
 			return nil, fmt.Errorf("fetching the import %q: %w", imp.Href, err)
 		}
+		if fetched == nil {
+			return nil, fmt.Errorf("fetching the import %q: no document", imp.Href)
+		}
+		data, next := fetched.Data, fetched.Resolver
 		if next == nil {
 			next = resolve
 		}
+		imported := &compliance.Source{URI: fetched.URI, Format: Format, Digest: digestOf(data)}
+		source.Imports = append(source.Imports, imported)
 
-		var imported *oscal.Catalog
+		var cat *oscal.Catalog
 		switch {
 		case IsCatalog(data):
 			var doc document
 			if err := json.Unmarshal(data, &doc); err != nil || doc.Catalog == nil {
 				return nil, fmt.Errorf("reading the import %q: %w", imp.Href, ErrNotCatalog)
 			}
-			imported = doc.Catalog
-			pinRequirementIDs(list(imported.Groups), list(imported.Controls))
+			cat = doc.Catalog
+			pinRequirementIDs(list(cat.Groups), list(cat.Controls))
 		case IsProfile(data):
 			nested, err := readProfile(data)
 			if err != nil {
 				return nil, fmt.Errorf("reading the import %q: %w", imp.Href, err)
 			}
-			imported, err = resolveProfile(nested, next, depth+1)
+			cat, err = resolveProfile(nested, next, imported, depth+1)
 			if err != nil {
 				return nil, fmt.Errorf("resolving the import %q: %w", imp.Href, err)
 			}
@@ -193,7 +213,7 @@ func resolveProfile(profile *oscal.Profile, resolve Resolver, depth int) (*oscal
 		if err != nil {
 			return nil, fmt.Errorf("import %q: %w", imp.Href, err)
 		}
-		mergeCatalog(resolved, sel.catalog(imported))
+		mergeCatalog(resolved, sel.catalog(cat))
 	}
 	if profile.Modify != nil {
 		if err := alterCatalog(resolved, list(profile.Modify.Alters)); err != nil {
