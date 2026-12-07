@@ -21,6 +21,17 @@ metadata:
     - id: maturity-2
       title: Maturity Level 2
       description: for projects with users
+  mapping-references:
+    - id: GUIDE
+      title: |
+        A Guide
+      version: "2024"
+      url: https://example.com/guide
+      description: |
+        A document the controls are mapped to.
+    - id: THREATS
+      title: Threat Catalog
+      version: v1
 groups:
   - id: AC
     title: Access Control
@@ -33,6 +44,17 @@ controls:
     objective: |
       Reduce the risk of account compromise.
     group: AC
+    guidelines:
+      - reference-id: GUIDE
+        remarks: |
+          The guide asks for the same.
+        entries:
+          - reference-id: G-1
+          - reference-id: G-2
+    threats:
+      - reference-id: THREATS
+        entries:
+          - reference-id: T-9
     assessment-requirements:
       - id: TEST-AC-01.01
         text: |
@@ -47,11 +69,17 @@ controls:
         applicability:
           - maturity-2
         state: Retired
+        replaced-by:
+          reference-id: test-framework
+          entry-id: TEST-AC-01.01
   - id: TEST-AC-02
     title: Old control
     objective: Not asked any more.
     group: AC
     state: Retired
+    replaced-by:
+      reference-id: test-framework
+      entry-id: TEST-AC-01
     assessment-requirements:
       - id: TEST-AC-02.01
         text: Something.

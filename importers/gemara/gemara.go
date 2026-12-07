@@ -96,7 +96,9 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 //
 // The applicability groups of the catalog are the profiles of the
 // framework, and its assessment requirements the requirements. Controls
-// and requirements in the Retired state are marked retired.
+// and requirements in the Retired state are marked retired. The mapping
+// references of the catalog are the references of the framework, and the
+// guidelines and the threats of a control its mappings to them.
 func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.Framework, error) {
 	o := &options{}
 	for _, opt := range opts {
@@ -127,6 +129,17 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 		})
 	}
 
+	for i := range catalog.Metadata.MappingReferences {
+		ref := &catalog.Metadata.MappingReferences[i]
+		fw.References = append(fw.References, &compliance.Reference{
+			ID:          ref.Id,
+			Title:       strings.TrimSpace(ref.Title),
+			Version:     ref.Version,
+			URL:         ref.Url,
+			Description: strings.TrimSpace(ref.Description),
+		})
+	}
+
 	for i := range catalog.Groups {
 		g := &catalog.Groups[i]
 		fw.Groups = append(fw.Groups, &compliance.Group{
@@ -145,15 +158,33 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 			Group:     c.Group,
 			Retired:   c.State == gogemara.LifecycleRetired,
 		}
+		if c.ReplacedBy != nil {
+			control.ReplacedBy = c.ReplacedBy.EntryId
+		}
+		// The guidelines and the threats a control is mapped to
+		for _, mappings := range [][]gogemara.MultiEntryMapping{c.Guidelines, c.Threats} {
+			for k := range mappings {
+				m := &mappings[k]
+				mapping := &compliance.Mapping{Reference: m.ReferenceId, Remarks: strings.TrimSpace(m.Remarks)}
+				for _, entry := range m.Entries {
+					mapping.Entries = append(mapping.Entries, entry.ReferenceId)
+				}
+				control.Mappings = append(control.Mappings, mapping)
+			}
+		}
 		for j := range c.AssessmentRequirements {
 			r := &c.AssessmentRequirements[j]
-			control.Requirements = append(control.Requirements, &compliance.Requirement{
+			requirement := &compliance.Requirement{
 				ID:             r.Id,
 				Text:           strings.TrimSpace(r.Text),
 				Recommendation: strings.TrimSpace(r.Recommendation),
 				Profiles:       r.Applicability,
 				Retired:        r.State == gogemara.LifecycleRetired,
-			})
+			}
+			if r.ReplacedBy != nil {
+				requirement.ReplacedBy = r.ReplacedBy.EntryId
+			}
+			control.Requirements = append(control.Requirements, requirement)
 		}
 		fw.Controls = append(fw.Controls, control)
 	}

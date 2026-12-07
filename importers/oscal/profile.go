@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -214,6 +215,7 @@ func resolveProfile(profile *oscal.Profile, resolve Resolver, source *compliance
 			return nil, fmt.Errorf("import %q: %w", imp.Href, err)
 		}
 		mergeCatalog(resolved, sel.catalog(cat))
+		mergeBackMatter(resolved, cat)
 	}
 	if profile.Modify != nil {
 		if err := alterCatalog(resolved, list(profile.Modify.Alters)); err != nil {
@@ -479,6 +481,24 @@ func mergeCatalog(dst, src *oscal.Catalog) {
 	if len(controls) > 0 {
 		dst.Controls = &controls
 	}
+}
+
+// mergeBackMatter adds the resources of the back matter of a catalog to
+// another, each one once: the links of the controls point at them.
+func mergeBackMatter(dst, src *oscal.Catalog) {
+	if src.BackMatter == nil || len(list(src.BackMatter.Resources)) == 0 {
+		return
+	}
+	resources := []oscal.Resource{}
+	if dst.BackMatter != nil {
+		resources = append(resources, list(dst.BackMatter.Resources)...)
+	}
+	for _, resource := range list(src.BackMatter.Resources) {
+		if !slices.ContainsFunc(resources, func(r oscal.Resource) bool { return r.UUID == resource.UUID }) {
+			resources = append(resources, resource)
+		}
+	}
+	dst.BackMatter = &oscal.BackMatter{Resources: &resources}
 }
 
 func collectControlIDs(seen map[string]struct{}, groups []oscal.Group, controls []oscal.Control) {

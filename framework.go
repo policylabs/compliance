@@ -54,6 +54,10 @@ type Framework struct {
 	// Controls are the controls of the framework, in the order of its
 	// definition.
 	Controls []*Control
+
+	// References are the documents the definition refers to, which the
+	// mappings and the links of its controls name.
+	References []*Reference
 }
 
 // Source is the document a framework definition was read from.
@@ -140,6 +144,24 @@ type Control struct {
 	// framework. Nothing is owed for a retired control.
 	Retired bool
 
+	// ReplacedBy is the id of the control that took the place of a
+	// retired one, when the definition says.
+	ReplacedBy string
+
+	// The rest is what the definition says of the control for those who
+	// read it. None of it changes what is owed for the control.
+
+	// Guidance is the discussion of the control in the definition: what
+	// it is about and how it is meant, beyond what its requirements ask.
+	Guidance string
+
+	// Links point to more about the control.
+	Links []*Link
+
+	// Mappings tell which entries of other documents the control is
+	// related to: the references of the framework.
+	Mappings []*Mapping
+
 	// Requirements are the conditions verified to tell if the control
 	// is met.
 	Requirements []*Requirement
@@ -164,6 +186,65 @@ type Requirement struct {
 	// Retired is set when the requirement is no longer part of the
 	// framework. A retired requirement applies nowhere.
 	Retired bool
+
+	// ReplacedBy is the id of the requirement that took the place of a
+	// retired one, when the definition says.
+	ReplacedBy string
+}
+
+// Reference is a document the definition of a framework refers to: one
+// its controls are mapped to, or point at.
+type Reference struct {
+	// ID is what mappings and links name the reference by.
+	ID string
+
+	// Title is the name of the document.
+	Title string
+
+	// Version is the version of the document referred to.
+	Version string
+
+	// URL is where the document is.
+	URL string
+
+	// Description says what the document is.
+	Description string
+}
+
+// Link points from a control to more about it.
+type Link struct {
+	// Rel says what the link is to the control (reference, related).
+	Rel string
+
+	// Href is where it points: a URL, or a reference of the framework
+	// when it is a fragment (#id).
+	Href string
+
+	// Text is the label of the link.
+	Text string
+}
+
+// Mapping relates a control to entries of a reference of the framework.
+type Mapping struct {
+	// Reference is the id of the reference.
+	Reference string
+
+	// Entries are the ids of the entries in the reference.
+	Entries []string
+
+	// Remarks say how they are related.
+	Remarks string
+}
+
+// Reference returns the reference with the given id, nil when the
+// framework has none.
+func (fw *Framework) Reference(id string) *Reference {
+	for _, r := range fw.References {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
 }
 
 // Profile returns the profile with the given id, nil when the framework
