@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -124,10 +125,14 @@ func Load(ctx context.Context, location string, opts ...Option) (*compliance.Fra
 		return parse(ctx, data, o, location)
 	case "file":
 		u, err := url.Parse(location)
-		if err != nil || (u.Host != "" && u.Host != "localhost") || u.Path == "" {
+		if err != nil {
 			return nil, fmt.Errorf("%w: %q is not the URL of a local file", ErrUnsupportedLocation, location)
 		}
-		return loadPath(ctx, u.Path, o)
+		path, err := filePath(u)
+		if err != nil {
+			return nil, err
+		}
+		return loadPath(ctx, path, o)
 	case "":
 		return loadPath(ctx, location, o)
 	default:
@@ -177,6 +182,25 @@ func parse(ctx context.Context, data []byte, o *options, location string) (*comp
 		return nil, fmt.Errorf("%w: not an OSCAL catalog, and %w", ErrUnknownFormat, err)
 	}
 	return fw, err
+}
+
+// filePath returns the path a file URL names: one with no host, or with
+// localhost as its host.
+func filePath(u *url.URL) (string, error) {
+	if (u.Host != "" && u.Host != "localhost") || u.Path == "" {
+		return "", fmt.Errorf("%w: %q is not the URL of a local file", ErrUnsupportedLocation, u.String())
+	}
+	return drivePath(u.Path, runtime.GOOS == "windows"), nil
+}
+
+// drivePath returns the path of a file URL as the system writes it. On
+// Windows the path of file:///C:/dir/file is C:/dir/file: the slash
+// before the drive is of the URL, not of the path.
+func drivePath(path string, windows bool) string {
+	if windows && len(path) >= 3 && path[0] == '/' && path[2] == ':' {
+		return path[1:]
+	}
+	return path
 }
 
 // loadPath reads a framework from a file, or from a directory holding the
@@ -252,10 +276,9 @@ func importLocation(location, href string) (target string, remote bool, err erro
 	case isHTTP(scheme):
 		return href, true, nil
 	case scheme == "file":
-		if (ref.Host != "" && ref.Host != "localhost") || ref.Path == "" {
-			return "", false, fmt.Errorf("%w: %q is not the URL of a local file", ErrUnsupportedLocation, href)
+		if path, err = filePath(ref); err != nil {
+			return "", false, err
 		}
-		path = ref.Path
 	case scheme == "":
 		// The path of the reference, without the escapes of a URL
 		path = ref.Path
