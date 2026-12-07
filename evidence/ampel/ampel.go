@@ -7,6 +7,7 @@
 package ampel
 
 import (
+	"slices"
 	"time"
 
 	intoto "github.com/in-toto/attestation/go/v1"
@@ -78,7 +79,7 @@ func FromResultSet(set *papi.ResultSet, opts ...Option) []*compliance.Evidence {
 
 	r := newReader(summary, set.GetMeta().GetFrameworks(), opts)
 	for _, result := range set.GetResults() {
-		r.result(result)
+		r.result(result, "")
 	}
 	for _, group := range set.GetGroups() {
 		r.group(group)
@@ -100,7 +101,7 @@ func FromResult(result *papi.Result, opts ...Option) []*compliance.Evidence {
 		})
 	}
 	r := newReader(summary, buildOptions(opts).frameworks, opts)
-	r.result(result)
+	r.result(result, "")
 	return r.evidence
 }
 
@@ -189,10 +190,19 @@ func (r *reader) learn(id string, ref *papi.FrameworkRef) {
 	}
 }
 
+// detail is what results say of an evaluation beyond how it ended.
+type detail struct {
+	description string
+	group       string
+	errors      []string
+	parts       []*compliance.Part
+}
+
 // add records what something evaluated says of the controls it is bound
 // to.
 func (r *reader) add(
 	controls []*papi.Control, status, source string, subject *intoto.ResourceDescriptor, date *timestamppb.Timestamp,
+	d *detail,
 ) {
 	for _, ctl := range controls {
 		// A control with no id binds to nothing
@@ -216,32 +226,81 @@ func (r *reader) add(
 			Subject:     toSubject(subject),
 			Date:        toTime(date),
 			Attestation: r.attestation,
+			Description: d.description,
+			Group:       d.group,
+			Errors:      d.errors,
+			Parts:       d.parts,
 		})
 	}
 }
 
-func (r *reader) result(result *papi.Result) {
+// result records the evidence of a policy, one of a group when it names
+// it.
+func (r *reader) result(result *papi.Result, group string) {
 	r.add(
 		result.GetMeta().GetControls(), result.GetStatus(), result.GetPolicy().GetId(),
 		result.GetSubject(), result.GetDateEnd(),
+		&detail{
+			description: result.GetMeta().GetDescription(),
+			group:       group,
+			errors:      resultErrors(result),
+		},
 	)
 }
 
 func (r *reader) group(group *papi.ResultGroup) {
+	id := group.GetGroup().GetId()
+	d := &detail{}
+	for _, block := range group.GetEvalResults() {
+		d.parts = append(d.parts, parts(block.GetResults())...)
+	}
+	if msg := group.GetError(); msg != "" {
+		d.errors = []string{msg}
+	}
 	r.add(
-		group.GetMeta().GetControls(), group.GetStatus(), group.GetGroup().GetId(),
-		group.GetSubject(), group.GetDateEnd(),
+		group.GetMeta().GetControls(), group.GetStatus(), id,
+		group.GetSubject(), group.GetDateEnd(), d,
 	)
 	for _, block := range group.GetEvalResults() {
+		d := &detail{group: id, parts: parts(block.GetResults())}
+		if msg := block.GetError().GetMessage(); msg != "" {
+			d.errors = []string{msg}
+		}
 		// A block has no subject or date of its own
 		r.add(
 			block.GetMeta().GetControls(), block.GetStatus(), block.GetId(),
-			group.GetSubject(), group.GetDateEnd(),
+			group.GetSubject(), group.GetDateEnd(), d,
 		)
 		for _, result := range block.GetResults() {
-			r.result(result)
+			r.result(result, id)
 		}
 	}
+}
+
+// parts returns the policies something made of them was drawn from.
+func parts(results []*papi.Result) []*compliance.Part {
+	ret := make([]*compliance.Part, 0, len(results))
+	for _, result := range results {
+		ret = append(ret, &compliance.Part{
+			Source:      result.GetPolicy().GetId(),
+			Status:      result.GetStatus(),
+			Description: result.GetMeta().GetDescription(),
+			Errors:      resultErrors(result),
+		})
+	}
+	return ret
+}
+
+// resultErrors returns the messages of the tenets of a policy that did not
+// hold, each one once.
+func resultErrors(result *papi.Result) []string {
+	var ret []string
+	for _, er := range result.GetEvalResults() {
+		if msg := er.GetError().GetMessage(); msg != "" && !slices.Contains(ret, msg) {
+			ret = append(ret, msg)
+		}
+	}
+	return ret
 }
 
 func toSubject(subject *intoto.ResourceDescriptor) *compliance.Subject {

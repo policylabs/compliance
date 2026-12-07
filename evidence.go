@@ -54,6 +54,41 @@ type Evidence struct {
 	// Attestation is the attestation the results were read from. Nil
 	// when they were not read from one.
 	Attestation *Attestation
+
+	// The rest says more of the evaluation, for those who read a report.
+	// None of it changes what the evidence counts for, and results that
+	// are only a summary carry none.
+
+	// Description says what the source checks, in the words of its
+	// author.
+	Description string
+
+	// Group identifies the group of policies the source is part of, when
+	// it is a block of one or a policy in one.
+	Group string
+
+	// Errors are the messages of what did not hold in the evaluation.
+	Errors []string
+
+	// Parts are the evaluations the status was drawn from, when the
+	// source is made of others: the policies of a group or of a block.
+	Parts []*Part
+}
+
+// Part is one of the evaluations something made of others was drawn from:
+// a policy of a group.
+type Part struct {
+	// Source identifies what was evaluated: the id of the policy.
+	Source string
+
+	// Status is how its evaluation ended.
+	Status string
+
+	// Description says what it checks.
+	Description string
+
+	// Errors are the messages of what did not hold in it.
+	Errors []string
 }
 
 // FrameworkRef is how evaluation results name a framework.
