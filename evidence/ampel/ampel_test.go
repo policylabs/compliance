@@ -167,6 +167,79 @@ func TestFromResultGroup(t *testing.T) {
 	require.Equal(t, expect, labels(FromResultSet(set)))
 }
 
+// The evidence says more of an evaluation than how it ended: what the
+// policy checks, what did not hold, the group it is in, and the policies a
+// group or a block was drawn from.
+func TestEvidenceDetail(t *testing.T) {
+	t.Parallel()
+	failed := result("alt-1", papi.StatusFAIL, ctl("FW", "", "P", ""))
+	failed.Meta.Description = "Checks the first alternative"
+	failed.EvalResults = []*papi.EvalResult{
+		{Status: papi.StatusPASS},
+		{Status: papi.StatusFAIL, Error: &papi.Error{Message: "no provenance", Guidance: "attest it"}},
+		{Status: papi.StatusFAIL, Error: &papi.Error{Message: "wrong builder"}},
+		// The same message twice is told once
+		{Status: papi.StatusFAIL, Error: &papi.Error{Message: "no provenance"}},
+	}
+	passed := result("alt-2", papi.StatusPASS)
+	other := result("other", papi.StatusPASS)
+	other.Meta.Description = "Checks something else"
+
+	group := &papi.ResultGroup{
+		Status: papi.StatusFAIL,
+		Error:  "one of the blocks failed",
+		Group:  &papi.PolicyGroupRef{Id: "group"},
+		Meta:   &papi.PolicyGroupMeta{Controls: []*papi.Control{ctl("FW", "", "G", "")}},
+		EvalResults: []*papi.BlockEvalResult{
+			{
+				Id:      "block",
+				Status:  papi.StatusFAIL,
+				Error:   &papi.Error{Message: "no alternative passed"},
+				Meta:    &papi.PolicyBlockMeta{Controls: []*papi.Control{ctl("FW", "", "B", "")}},
+				Results: []*papi.Result{failed, passed},
+			},
+			{Id: "second", Status: papi.StatusPASS, Results: []*papi.Result{other}},
+		},
+	}
+	evidence := FromResultGroup(group)
+	require.Equal(t, []string{"FW-G group FAIL", "FW-B block FAIL", "FW-P alt-1 FAIL"}, labels(evidence))
+
+	errs := []string{"no provenance", "wrong builder"}
+	first := &compliance.Part{
+		Source: "alt-1", Status: papi.StatusFAIL, Description: "Checks the first alternative", Errors: errs,
+	}
+	second := &compliance.Part{Source: "alt-2", Status: papi.StatusPASS}
+	third := &compliance.Part{Source: "other", Status: papi.StatusPASS, Description: "Checks something else"}
+
+	// The group is drawn from the policies of all its blocks
+	require.Empty(t, evidence[0].Group)
+	require.Equal(t, []string{"one of the blocks failed"}, evidence[0].Errors)
+	require.Equal(t, []*compliance.Part{first, second, third}, evidence[0].Parts)
+
+	// A block from its own, and it is of its group
+	require.Equal(t, "group", evidence[1].Group)
+	require.Equal(t, []string{"no alternative passed"}, evidence[1].Errors)
+	require.Equal(t, []*compliance.Part{first, second}, evidence[1].Parts)
+
+	// A policy is made of nothing else
+	require.Equal(t, "group", evidence[2].Group)
+	require.Equal(t, "Checks the first alternative", evidence[2].Description)
+	require.Equal(t, errs, evidence[2].Errors)
+	require.Empty(t, evidence[2].Parts)
+
+	// A policy outside any group names none
+	alone := FromResult(failed)
+	require.Len(t, alone, 1)
+	require.Empty(t, alone[0].Group)
+	require.Equal(t, errs, alone[0].Errors)
+
+	// Nothing is made up when the results say nothing
+	plain := FromResult(result("plain", papi.StatusPASS, ctl("FW", "", "P", "")))
+	require.Empty(t, plain[0].Description)
+	require.Empty(t, plain[0].Errors)
+	require.Empty(t, plain[0].Parts)
+}
+
 func TestFromResult(t *testing.T) {
 	t.Parallel()
 	r := result("p", papi.StatusPASS, ctl("OSPS", "AC", "01", ""))
