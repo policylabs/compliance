@@ -99,6 +99,11 @@ func TestParseProfile(t *testing.T) {
 	catalog, err := ParseFile(testCatalog)
 	require.NoError(t, err)
 	require.Equal(t, shape(catalog), shape(fw))
+
+	// With what its controls point at
+	require.Equal(t, catalog.Control("TEST-AC-01").Links, fw.Control("TEST-AC-01").Links)
+	require.Equal(t, catalog.References, fw.References)
+	require.Len(t, fw.References, 2)
 	require.Len(t, fw.Groups, len(catalog.Groups))
 }
 

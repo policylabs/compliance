@@ -58,6 +58,29 @@ func TestParseFile(t *testing.T) {
 	require.True(t, retired.Retired)
 	require.Empty(t, retired.Requirements[0].Profiles)
 
+	// What replaced what was retired
+	require.Equal(t, "TEST-AC-01", retired.ReplacedBy)
+	require.Equal(t, "TEST-AC-01.01", ctl.Requirements[1].ReplacedBy)
+	require.Empty(t, ctl.ReplacedBy)
+	require.Empty(t, req.ReplacedBy)
+
+	// The mapping references are the references of the framework, and
+	// the guidelines and the threats of a control its mappings to them
+	require.Equal(t, []*compliance.Reference{
+		{
+			ID: "GUIDE", Title: "A Guide", Version: "2024", URL: "https://example.com/guide",
+			Description: "A document the controls are mapped to.",
+		},
+		{ID: "THREATS", Title: "Threat Catalog", Version: "v1"},
+	}, fw.References)
+	require.Equal(t, "A Guide", fw.Reference("GUIDE").Title)
+	require.Nil(t, fw.Reference("NOPE"))
+	require.Equal(t, []*compliance.Mapping{
+		{Reference: "GUIDE", Entries: []string{"G-1", "G-2"}, Remarks: "The guide asks for the same."},
+		{Reference: "THREATS", Entries: []string{"T-9"}},
+	}, ctl.Mappings)
+	require.Empty(t, retired.Mappings)
+
 	// The source records the format and the digest of the document
 	data, err := os.ReadFile(testCatalog)
 	require.NoError(t, err)

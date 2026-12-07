@@ -14,12 +14,16 @@
 //   - The controls nested in a control are its requirements: the
 //     statement part of each is the text, its guidance the
 //     recommendation, and the statement of the control is its objective.
+//     The guidance of the control itself is its guidance.
 //   - In a control with none nested, each part with prose and no parts of
 //     its own is a requirement. An objective part is the objective of the
 //     control, and a recommendation part is the recommendation of the
 //     requirement before it.
 //   - A requirement keeps its id when it starts with the control's.
 //     Otherwise it is numbered in the control: <control>.01, <control>.02.
+//
+// The links of a control are kept, and the resources of the back matter,
+// which they point at, are the references of the framework.
 //
 // OSCAL catalogs have no profiles, so every requirement applies everywhere.
 // Catalogs of any OSCAL 1.x version are read, written as JSON.
@@ -60,6 +64,7 @@ const (
 	partObjective      = "objective"
 	partGuidance       = "guidance"
 	partRecommendation = "recommendation"
+	partOverview       = "overview"
 )
 
 // document is an OSCAL document holding a catalog. Documents of any 1.x
@@ -147,6 +152,25 @@ func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.So
 		Source:  source,
 	}
 
+	// The resources of the back matter are what the links of the
+	// controls point at
+	if cat.BackMatter != nil {
+		for _, resource := range list(cat.BackMatter.Resources) {
+			ref := &compliance.Reference{
+				ID:          resource.UUID,
+				Title:       strings.TrimSpace(resource.Title),
+				Description: strings.TrimSpace(resource.Description),
+			}
+			for _, link := range list(resource.Rlinks) {
+				if link.Href != "" {
+					ref.URL = link.Href
+					break
+				}
+			}
+			fw.References = append(fw.References, ref)
+		}
+	}
+
 	for i := range list(cat.Groups) {
 		addGroup(fw, &list(cat.Groups)[i])
 	}
@@ -194,13 +218,19 @@ func toControl(groupID string, c *oscal.Control) *compliance.Control {
 		Title: strings.TrimSpace(c.Title),
 		Group: groupID,
 	}
+	for _, l := range list(c.Links) {
+		ret.Links = append(ret.Links, &compliance.Link{Rel: l.Rel, Href: l.Href, Text: strings.TrimSpace(l.Text)})
+	}
 
 	// Nested controls are the requirements, and the statement of the
 	// control is its objective.
 	if nested := list(c.Controls); len(nested) > 0 {
 		for _, p := range list(c.Parts) {
-			if (p.Name == partStatement || p.Name == partObjective) && ret.Objective == "" {
+			switch {
+			case (p.Name == partStatement || p.Name == partObjective) && ret.Objective == "":
 				ret.Objective = strings.TrimSpace(p.Prose)
+			case p.Name == partGuidance || p.Name == partOverview:
+				ret.Guidance = strings.TrimSpace(ret.Guidance + "\n\n" + strings.TrimSpace(p.Prose))
 			}
 		}
 		for i := range nested {

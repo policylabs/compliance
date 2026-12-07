@@ -42,6 +42,17 @@
                 "id": "mfa-sms",
                 "title": "The system MUST NOT accept SMS."
               }
+            ],
+            "links": [
+              {
+                "href": "#3b8b0c1e-6f0a-4f4e-8a57-0d5a6f6f2c33",
+                "rel": "reference",
+                "text": " The guide "
+              },
+              {
+                "href": "https://example.com/mfa",
+                "rel": "related"
+              }
             ]
           }
         ],
@@ -109,6 +120,27 @@
         "id": "TEST-XX-02",
         "title": "Nothing to verify"
       }
-    ]
+    ],
+    "back-matter": {
+      "resources": [
+        {
+          "uuid": "3b8b0c1e-6f0a-4f4e-8a57-0d5a6f6f2c33",
+          "title": " A Guide ",
+          "description": "A document the controls point at.",
+          "rlinks": [
+            {
+              "href": "https://example.com/guide"
+            },
+            {
+              "href": "https://example.com/guide.pdf"
+            }
+          ]
+        },
+        {
+          "uuid": "4c9c1d2f-7a1b-4a5f-9b68-1e6b7a7a3d44",
+          "title": "Nowhere"
+        }
+      ]
+    }
   }
 }

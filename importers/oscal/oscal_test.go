@@ -97,6 +97,55 @@ func TestParts(t *testing.T) {
 
 // A catalog of any 1.x version reads the same: what the document says its
 // version is does not matter, nor do fields the types do not know.
+// The links of a control are kept, with the resources of the back matter
+// they point at as the references of the framework.
+func TestLinksAndReferences(t *testing.T) {
+	t.Parallel()
+	fw, err := ParseFile(testCatalog)
+	require.NoError(t, err)
+
+	require.Equal(t, []*compliance.Link{
+		{Rel: "reference", Href: "#3b8b0c1e-6f0a-4f4e-8a57-0d5a6f6f2c33", Text: "The guide"},
+		{Rel: "related", Href: "https://example.com/mfa"},
+	}, fw.Control("TEST-AC-01").Links)
+	require.Empty(t, fw.Control("TEST-AC-02").Links)
+
+	// A reference is at the first link of its resource
+	require.Equal(t, []*compliance.Reference{
+		{
+			ID: "3b8b0c1e-6f0a-4f4e-8a57-0d5a6f6f2c33", Title: "A Guide", URL: "https://example.com/guide",
+			Description: "A document the controls point at.",
+		},
+		{ID: "4c9c1d2f-7a1b-4a5f-9b68-1e6b7a7a3d44", Title: "Nowhere"},
+	}, fw.References)
+}
+
+// The guidance of a control with controls nested is its guidance. In one
+// with none, a part of guidance is a requirement as any other part.
+func TestGuidance(t *testing.T) {
+	t.Parallel()
+	fw, err := Parse([]byte(`{"catalog": {
+  "uuid": "5a9a0d0c-8f0e-4e4b-9a57-0d5a6f6f2b11",
+  "metadata": {"title": "Guided", "version": "v1", "oscal-version": "1.1.3", "last-modified": "2026-01-15T10:00:00Z"},
+  "controls": [
+    {"id": "G-01", "title": "With nested",
+     "parts": [
+       {"name": "statement", "prose": "Do things."},
+       {"name": "overview", "prose": " What it is about. "},
+       {"name": "guidance", "prose": "How it is meant."}
+     ],
+     "controls": [{"id": "G-01.01", "title": "Do the first thing"}]},
+    {"id": "G-02", "title": "With none",
+     "parts": [{"name": "statement", "prose": "Do it."}, {"name": "guidance", "prose": "Carefully."}]}
+  ]
+}}`))
+	require.NoError(t, err)
+	require.Equal(t, "What it is about.\n\nHow it is meant.", fw.Control("G-01").Guidance)
+	require.Equal(t, "Do things.", fw.Control("G-01").Objective)
+	require.Empty(t, fw.Control("G-02").Guidance)
+	require.Len(t, fw.Control("G-02").Requirements, 2)
+}
+
 func TestOSCALVersions(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(testCatalog)
