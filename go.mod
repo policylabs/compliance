@@ -6,7 +6,7 @@ require (
 	github.com/defenseunicorns/go-oscal v0.7.3
 	github.com/gemaraproj/go-gemara v0.13.0
 	github.com/in-toto/attestation v1.2.0
-	github.com/policylabs/attestation v0.3.1-0.20261128004528-b7a004636137
+	github.com/policylabs/attestation v0.3.1
 	github.com/policylabs/policy v0.6.1-0.20261202205008-3ff625e4e4d9
 	github.com/policylabs/signer v0.7.0
 	github.com/stretchr/testify v1.12.1

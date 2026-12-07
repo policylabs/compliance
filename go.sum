@@ -286,8 +286,8 @@ github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c/go.mod h1:7rwL4CYBLnjL
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/policylabs/attestation v0.3.1-0.20261128004528-b7a004636137 h1:yh92Q8iQHSN5x97Kp3ppnYK0t5irQPJNAiTVd0EUprk=
-github.com/policylabs/attestation v0.3.1-0.20261128004528-b7a004636137/go.mod h1:z5gJ2M2aAkByYxMLqoOIY31KvAOIX+Ys4ZW2HavM3/o=
+github.com/policylabs/attestation v0.3.1 h1:dxHWrTpRNGIWeH3zTeDlAAHJet82U6AwBw2ZHlBU498=
+github.com/policylabs/attestation v0.3.1/go.mod h1:z5gJ2M2aAkByYxMLqoOIY31KvAOIX+Ys4ZW2HavM3/o=
 github.com/policylabs/policy v0.6.1-0.20261202205008-3ff625e4e4d9 h1:8EEpeXCuRpHXPjDHtsIqT+AvDMz4Ya36pOd+5JsqpDk=
 github.com/policylabs/policy v0.6.1-0.20261202205008-3ff625e4e4d9/go.mod h1:xEnJJ0PBBlWmDJxeqSgk3AgDfQQMvDZA6UY5ZpernIY=
 github.com/policylabs/signer v0.7.0 h1:rTC0QKmsPWzxLk22bI1NSj5iQkbRmkPKNyyL5MH5hNQ=
