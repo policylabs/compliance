@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+---
+name: SLSA Source
+on:
+  push:
+    branches: [ "main" ]
+    tags: ['**']
+permissions: {}
+
+jobs:
+  # Whenever new source is pushed recompute the slsa source information.
+  generate-provenance:
+    permissions:
+      contents: write # needed for storing the vsa in the repo.
+      id-token: write # needed to mint tokens for signing
+    uses: slsa-framework/actions/.github/workflows/compute_slsa_source.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a # v0.2.3
+    with:
+      allow-merge-commits: true

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,35 @@ func read(t *testing.T, path string) []byte {
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return data
+}
+
+// fileURL returns the file URL of an absolute path. A Windows path starts
+// with its drive, which goes after the slash that starts the path of a URL.
+func fileURL(host, abs string) string {
+	path := filepath.ToSlash(abs)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return "file://" + host + path
+}
+
+func TestDrivePath(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		path    string
+		windows bool
+		expect  string
+	}{
+		{"/C:/dir/fw.yaml", true, "C:/dir/fw.yaml"},
+		{"/d:/fw.yaml", true, "d:/fw.yaml"},
+		{"/dir/fw.yaml", true, "/dir/fw.yaml"},
+		{"/C:", true, "C:"},
+		{"/C", true, "/C"},
+		// Elsewhere it is a directory named as a drive is
+		{"/C:/dir/fw.yaml", false, "/C:/dir/fw.yaml"},
+	} {
+		require.Equal(t, tc.expect, drivePath(tc.path, tc.windows), tc.path)
+	}
 }
 
 func digest(data []byte) map[string]string {
@@ -144,8 +174,8 @@ func TestLoadPath(t *testing.T) {
 		{"gemara-file", gemaraFile, "test-framework", gemara.Format, true},
 		{"gemara-directory", gemaraDir, "test-framework", gemara.Format, false},
 		{"oscal-file", oscalFile, "test-framework-oscal", oscal.Format, true},
-		{"file-url", "file://" + filepath.ToSlash(abs), "test-framework-oscal", oscal.Format, true},
-		{"file-url-localhost", "file://localhost" + filepath.ToSlash(abs), "test-framework-oscal", oscal.Format, true},
+		{"file-url", fileURL("", abs), "test-framework-oscal", oscal.Format, true},
+		{"file-url-localhost", fileURL("localhost", abs), "test-framework-oscal", oscal.Format, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -259,7 +289,7 @@ func TestLoadProfilePath(t *testing.T) {
 		{"relative", "../catalog.json"},
 		{"escaped", "sub%20dir/catalog.json"},
 		{"absolute", filepath.ToSlash(abs)},
-		{"file-url", "file://" + filepath.ToSlash(abs)},
+		{"file-url", fileURL("", abs)},
 		{"url", server.URL + "/framework"},
 		{"profile", "base.json"},
 	} {
@@ -320,7 +350,7 @@ func TestLoadProfileURL(t *testing.T) {
 	document("/profiles/rooted.json", profileOf("/catalogs/catalog.json"))
 	document("/profiles/absolute.json", profileOf(server.URL+"/catalogs/catalog.json"))
 	document("/profiles/of-profile.json", profileOf("relative.json"))
-	document("/profiles/file-url.json", profileOf("file://"+filepath.ToSlash(abs)))
+	document("/profiles/file-url.json", profileOf(fileURL("", abs)))
 	document("/profiles/of-file-url.json", profileOf("file-url.json"))
 	document("/profiles/missing.json", profileOf("nope.json"))
 
