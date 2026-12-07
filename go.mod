@@ -3,7 +3,7 @@ module github.com/policylabs/compliance
 go 1.26.0
 
 require (
-	github.com/defenseunicorns/go-oscal v0.7.2
+	github.com/defenseunicorns/go-oscal v0.7.3
 	github.com/gemaraproj/go-gemara v0.13.0
 	github.com/in-toto/attestation v1.2.0
 	github.com/policylabs/attestation v0.3.1-0.20261128004528-b7a004636137
