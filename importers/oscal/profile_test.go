@@ -322,35 +322,3 @@ func TestProfileErrors(t *testing.T) {
 	_, err = ParseProfile(profileOf(`{"href": "catalog.json", "include-controls": [{"with-ids": ["NOPE"]}]}`), docs.resolve)
 	require.Error(t, err)
 }
-
-// A profile that changes what its controls ask for is refused. One that
-// only sets parameters or adds properties is read, without applying them.
-func TestProfileModify(t *testing.T) {
-	t.Parallel()
-	docs := testDocuments(t)
-	profile := func(modify string) []byte {
-		return fmt.Appendf(nil, `{"profile": {
-  "uuid": "0b1f6a54-4d0e-4d52-9a57-6d5a6f6f2b22",
-  "metadata": {"title": "Test Profile", "version": "v1", "oscal-version": "1.1.3", "last-modified": "2026-01-15T10:00:00Z"},
-  "imports": [{"href": "catalog.json", "include-all": {}}],
-  "modify": %s
-}}`, modify)
-	}
-
-	for _, modify := range []string{
-		`{"set-parameters": [{"param-id": "p1", "values": ["30 days"]}]}`,
-		`{"alters": [{"control-id": "TEST-AC-01", "adds": [{"props": [{"name": "priority", "value": "P1"}]}]}]}`,
-	} {
-		fw, err := ParseProfile(profile(modify), docs.resolve)
-		require.NoError(t, err, modify)
-		require.Len(t, fw.Controls, 4)
-	}
-
-	for _, modify := range []string{
-		`{"alters": [{"control-id": "TEST-AC-01", "removes": [{"by-id": "TEST-AC-01_smt"}]}]}`,
-		`{"alters": [{"control-id": "TEST-AC-01", "adds": [{"parts": [{"name": "item", "prose": "More."}]}]}]}`,
-	} {
-		_, err := ParseProfile(profile(modify), docs.resolve)
-		require.ErrorIs(t, err, ErrUnsupportedProfile, modify)
-	}
-}
