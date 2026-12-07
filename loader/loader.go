@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -36,6 +37,10 @@ var (
 	// ErrUnknownFormat is the error of a document in none of the formats
 	// the library reads.
 	ErrUnknownFormat = errors.New("unknown framework format")
+
+	// ErrProfileData is the error of parsing the data of an OSCAL profile,
+	// which names the documents it imports by where they are.
+	ErrProfileData = errors.New("an OSCAL profile cannot be read from its data alone")
 
 	// ErrTooLarge is the error of a document over the size allowed.
 	ErrTooLarge = errors.New("framework document is too large")
@@ -89,7 +94,10 @@ func WithMaxSize(size int64) Option {
 // or the path of a file or of a directory holding a gemara catalog split
 // in parts (a file URL names a path too).
 //
-// The format of the document is detected, see Parse.
+// The format of the document is detected, see Parse. An OSCAL profile is
+// read too: the documents it imports are fetched from where it says,
+// which can be relative to where the profile is. A profile fetched from a
+// URL can only import from URLs, never from the files of the machine.
 //
 // A framework is identified by where its definition is published. One
 // loaded from a URL records it as the URI of its source. A local path
@@ -113,15 +121,15 @@ func Load(ctx context.Context, location string, opts ...Option) (*compliance.Fra
 		if err != nil {
 			return nil, err
 		}
-		return parse(data, o)
+		return parse(ctx, data, o, location)
 	case "file":
 		u, err := url.Parse(location)
 		if err != nil || (u.Host != "" && u.Host != "localhost") || u.Path == "" {
 			return nil, fmt.Errorf("%w: %q is not the URL of a local file", ErrUnsupportedLocation, location)
 		}
-		return loadPath(u.Path, o)
+		return loadPath(ctx, u.Path, o)
 	case "":
-		return loadPath(location, o)
+		return loadPath(ctx, location, o)
 	default:
 		return nil, fmt.Errorf("%w: scheme %q", ErrUnsupportedLocation, scheme)
 	}
@@ -129,8 +137,14 @@ func Load(ctx context.Context, location string, opts ...Option) (*compliance.Fra
 
 // Parse reads a framework definition from the data of a document,
 // detecting its format: an OSCAL catalog, or a gemara control catalog.
+//
+// An OSCAL profile is not read from its data alone, as what it imports
+// has to be fetched: Load reads one from its location.
 func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
-	return parse(data, buildOptions(opts))
+	if oscal.IsProfile(data) {
+		return nil, fmt.Errorf("%w: load it from its location to fetch what it imports", ErrProfileData)
+	}
+	return parse(context.Background(), data, buildOptions(opts), "")
 }
 
 func buildOptions(opts []Option) *options {
@@ -144,10 +158,16 @@ func buildOptions(opts []Option) *options {
 	return o
 }
 
-func parse(data []byte, o *options) (*compliance.Framework, error) {
-	if oscal.IsCatalog(data) {
+// parse reads a framework from the data of the document at a location,
+// an http URL or the path of a file.
+func parse(ctx context.Context, data []byte, o *options, location string) (*compliance.Framework, error) {
+	isProfile := oscal.IsProfile(data)
+	if oscal.IsCatalog(data) || isProfile {
 		if len(o.levels) > 0 {
 			return nil, errors.New("levels were declared, but an OSCAL catalog has no profiles to be levels")
+		}
+		if isProfile {
+			return oscal.ParseProfile(data, importResolver(ctx, o, location), oscal.WithURI(o.uri))
 		}
 		return oscal.Parse(data, oscal.WithURI(o.uri))
 	}
@@ -161,7 +181,7 @@ func parse(data []byte, o *options) (*compliance.Framework, error) {
 
 // loadPath reads a framework from a file, or from a directory holding the
 // parts of a gemara catalog.
-func loadPath(path string, o *options) (*compliance.Framework, error) {
+func loadPath(ctx context.Context, path string, o *options) (*compliance.Framework, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading framework: %w", err)
@@ -177,7 +197,86 @@ func loadPath(path string, o *options) (*compliance.Framework, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading framework: %w", err)
 	}
-	return parse(data, o)
+	return parse(ctx, data, o, path)
+}
+
+// importResolver returns the resolver of the imports of an OSCAL profile
+// that is at a location, an http URL or the path of a file. An href is
+// relative to it.
+//
+// A profile at a URL imports from URLs only: a document that comes from
+// the network does not get to name files of the machine. A profile in a
+// file imports from files and from URLs.
+func importResolver(ctx context.Context, o *options, location string) oscal.Resolver {
+	return func(href string) ([]byte, oscal.Resolver, error) {
+		target, remote, err := importLocation(location, href)
+		if err != nil {
+			return nil, nil, err
+		}
+		var data []byte
+		if remote {
+			data, err = fetch(ctx, o, target)
+		} else {
+			data, err = os.ReadFile(target)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		return data, importResolver(ctx, o, target), nil
+	}
+}
+
+// importLocation returns where an href of the document at a location
+// points to, and if it is a URL to fetch or the path of a file.
+func importLocation(location, href string) (target string, remote bool, err error) {
+	ref, err := url.Parse(href)
+	if err != nil {
+		return "", false, fmt.Errorf("%w: href %q: %w", ErrUnsupportedLocation, href, err)
+	}
+	scheme := strings.ToLower(ref.Scheme)
+
+	// From a document at a URL
+	if base, err := url.Parse(location); err == nil && isHTTP(base.Scheme) {
+		resolved := base.ResolveReference(ref)
+		if !isHTTP(resolved.Scheme) {
+			return "", false, fmt.Errorf(
+				"%w: a profile fetched from a URL cannot import %q", ErrUnsupportedLocation, href,
+			)
+		}
+		return resolved.String(), true, nil
+	}
+
+	// From a document in a file
+	var path string
+	switch {
+	case isHTTP(scheme):
+		return href, true, nil
+	case scheme == "file":
+		if (ref.Host != "" && ref.Host != "localhost") || ref.Path == "" {
+			return "", false, fmt.Errorf("%w: %q is not the URL of a local file", ErrUnsupportedLocation, href)
+		}
+		path = ref.Path
+	case scheme == "":
+		// The path of the reference, without the escapes of a URL
+		path = ref.Path
+	case len(scheme) == 1:
+		// The drive of a Windows path
+		path = href
+	default:
+		return "", false, fmt.Errorf("%w: scheme %q", ErrUnsupportedLocation, scheme)
+	}
+	if path == "" {
+		return "", false, fmt.Errorf("%w: href %q names no document", ErrUnsupportedLocation, href)
+	}
+	path = filepath.FromSlash(path)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(location), path)
+	}
+	return path, false, nil
+}
+
+func isHTTP(scheme string) bool {
+	return strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https")
 }
 
 // fetch reads the document at an http or https URL.

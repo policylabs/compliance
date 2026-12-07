@@ -6,6 +6,7 @@ package loader
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +24,8 @@ const (
 	gemaraFile = "../importers/gemara/testdata/catalog.gemara.yaml"
 	gemaraDir  = "../importers/gemara/testdata/split"
 	oscalFile  = "../importers/oscal/testdata/catalog.oscal.json"
+	oscalDir   = "../importers/oscal/testdata"
+	profile    = "profile.oscal.json"
 )
 
 func read(t *testing.T, path string) []byte {
@@ -203,4 +206,143 @@ func TestParse(t *testing.T) {
 
 	_, err = Parse(nil)
 	require.ErrorIs(t, err, ErrUnknownFormat)
+
+	// A profile names what it imports by where it is
+	_, err = Parse(read(t, filepath.Join(oscalDir, profile)))
+	require.ErrorIs(t, err, ErrProfileData)
+}
+
+// profileOf writes an OSCAL profile that imports all of an href.
+func profileOf(href string) []byte {
+	return fmt.Appendf(nil, `{"profile": {
+  "uuid": "0b1f6a54-4d0e-4d52-9a57-6d5a6f6f2b22",
+  "metadata": {"title": "A Profile", "version": "v1", "oscal-version": "1.1.3", "last-modified": "2026-01-15T10:00:00Z"},
+  "imports": [{"href": %q, "include-all": {}}]
+}}`, href)
+}
+
+func controlIDs(fw *compliance.Framework) []string {
+	ids := make([]string, 0, len(fw.Controls))
+	for _, c := range fw.Controls {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
+// An OSCAL profile in a file imports from files, relative to it, and
+// from URLs.
+func TestLoadProfilePath(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(oscalDir, profile)
+	fw, err := Load(t.Context(), path, WithURI("https://example.com/profile.json"))
+	require.NoError(t, err)
+	require.Equal(t, "test-profile-oscal", fw.ID)
+	require.Equal(t, []string{"TEST-AC-01", "TEST-XX-01"}, controlIDs(fw))
+	require.Len(t, fw.Control("TEST-AC-01").Requirements, 2)
+	require.Equal(t, &compliance.Source{
+		URI:    "https://example.com/profile.json",
+		Format: oscal.Format,
+		Digest: digest(read(t, path)),
+	}, fw.Source)
+
+	abs, err := filepath.Abs(oscalFile)
+	require.NoError(t, err)
+	server := serve(t)
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "profiles", "sub dir"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "catalog.json"), read(t, oscalFile), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "profiles", "sub dir", "catalog.json"), read(t, oscalFile), 0o600))
+	// A profile of a profile: its import is relative to where it is
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "profiles", "base.json"), profileOf("../catalog.json"), 0o600))
+
+	for _, tc := range []struct{ name, href string }{
+		{"relative", "../catalog.json"},
+		{"escaped", "sub%20dir/catalog.json"},
+		{"absolute", filepath.ToSlash(abs)},
+		{"file-url", "file://" + filepath.ToSlash(abs)},
+		{"url", server.URL + "/framework"},
+		{"profile", "base.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(dir, "profiles", tc.name+".profile.json")
+			require.NoError(t, os.WriteFile(path, profileOf(tc.href), 0o600))
+			fw, err := Load(t.Context(), path)
+			require.NoError(t, err)
+			require.Len(t, fw.Controls, 4)
+			require.Empty(t, fw.Source.URI)
+		})
+	}
+
+	for _, tc := range []struct {
+		name, href string
+		expect     error
+	}{
+		{"missing", "nope.json", os.ErrNotExist},
+		{"scheme", "git+https://example.com/catalog.json", ErrUnsupportedLocation},
+		{"remote-file", "file://elsewhere.example.com/catalog.json", ErrUnsupportedLocation},
+		{"not-found", server.URL + "/missing", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(dir, "profiles", tc.name+".profile.json")
+			require.NoError(t, os.WriteFile(path, profileOf(tc.href), 0o600))
+			_, err := Load(t.Context(), path)
+			require.Error(t, err)
+			if tc.expect != nil {
+				require.ErrorIs(t, err, tc.expect)
+			}
+		})
+	}
+
+	// An OSCAL profile has no profiles to be levels either
+	_, err = Load(t.Context(), path, WithLevels([]string{"maturity-1"}))
+	require.ErrorContains(t, err, "no profiles")
+}
+
+// An OSCAL profile at a URL imports from URLs, relative to it, and never
+// from the files of the machine.
+func TestLoadProfileURL(t *testing.T) {
+	t.Parallel()
+	abs, err := filepath.Abs(oscalFile)
+	require.NoError(t, err)
+
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	document := func(path string, data []byte) {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write(data) //nolint:errcheck // test server
+		})
+	}
+	document("/catalogs/catalog.json", read(t, oscalFile))
+	document("/profiles/relative.json", profileOf("../catalogs/catalog.json"))
+	document("/profiles/rooted.json", profileOf("/catalogs/catalog.json"))
+	document("/profiles/absolute.json", profileOf(server.URL+"/catalogs/catalog.json"))
+	document("/profiles/of-profile.json", profileOf("relative.json"))
+	document("/profiles/file-url.json", profileOf("file://"+filepath.ToSlash(abs)))
+	document("/profiles/of-file-url.json", profileOf("file-url.json"))
+	document("/profiles/missing.json", profileOf("nope.json"))
+
+	for _, name := range []string{"relative", "rooted", "absolute", "of-profile"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			location := server.URL + "/profiles/" + name + ".json"
+			fw, err := Load(t.Context(), location)
+			require.NoError(t, err)
+			require.Len(t, fw.Controls, 4)
+			require.Equal(t, location, fw.Source.URI)
+		})
+	}
+
+	for _, name := range []string{"file-url", "of-file-url"} {
+		_, err := Load(t.Context(), server.URL+"/profiles/"+name+".json")
+		require.ErrorIs(t, err, ErrUnsupportedLocation, name)
+	}
+	_, err = Load(t.Context(), server.URL+"/profiles/missing.json")
+	require.ErrorContains(t, err, "404")
+
+	// What a profile imports is held to the size allowed too
+	_, err = Load(t.Context(), server.URL+"/profiles/relative.json", WithMaxSize(512))
+	require.ErrorIs(t, err, ErrTooLarge)
 }
