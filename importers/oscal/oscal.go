@@ -22,8 +22,10 @@
 //     Otherwise it is numbered in the control: <control>.01, <control>.02.
 //
 // OSCAL catalogs have no profiles, so every requirement applies everywhere.
-// Catalogs of any OSCAL 1.x version are read, written as JSON. OSCAL
-// profile documents, which select controls from a catalog, are not.
+// Catalogs of any OSCAL 1.x version are read, written as JSON.
+//
+// An OSCAL profile document selects controls from the catalogs it imports.
+// ParseProfile reads the framework one defines: the controls it selects.
 package oscal
 
 import (
@@ -126,15 +128,22 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 	cat := doc.Catalog
 
 	sum := sha256.Sum256(data)
+	return toFramework(cat, &cat.Metadata, &compliance.Source{
+		URI:    o.uri,
+		Format: Format,
+		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
+	})
+}
+
+// toFramework reads the framework a catalog defines. The framework is
+// named by the metadata, which is not always the catalog's own: a profile
+// names the framework it selects from the catalogs it imports.
+func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.Source) (*compliance.Framework, error) {
 	fw := &compliance.Framework{
-		ID:      slugify(cat.Metadata.Title),
-		Title:   strings.TrimSpace(cat.Metadata.Title),
-		Version: cat.Metadata.Version,
-		Source: &compliance.Source{
-			URI:    o.uri,
-			Format: Format,
-			Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
-		},
+		ID:      slugify(meta.Title),
+		Title:   strings.TrimSpace(meta.Title),
+		Version: meta.Version,
+		Source:  source,
 	}
 
 	for i := range list(cat.Groups) {
@@ -235,6 +244,13 @@ func toControl(groupID string, c *oscal.Control) *compliance.Control {
 // statement takes its title as the text.
 func toRequirement(controlID string, n int, sub *oscal.Control) *compliance.Requirement {
 	ret := &compliance.Requirement{ID: requirementID(controlID, sub.ID, n)}
+	// A profile may have left out the controls before this one: it then
+	// keeps the id it has in the catalog. See pinRequirementIDs.
+	for _, prop := range list(sub.Props) {
+		if prop.Ns == propNamespace && prop.Name == propRequirementID && prop.Value != "" {
+			ret.ID = prop.Value
+		}
+	}
 	for _, p := range list(sub.Parts) {
 		switch p.Name {
 		case partStatement:
