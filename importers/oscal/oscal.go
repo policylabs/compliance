@@ -36,6 +36,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	oscal "github.com/defenseunicorns/go-oscal/src/types/oscal-1-2-3"
@@ -210,7 +211,55 @@ func toControl(groupID string, c *oscal.Control) *compliance.Control {
 
 	// Otherwise the requirements are the parts that have prose and no
 	// parts of their own.
-	n := 0
+	eachPart(c, func(p *oscal.Part, role partRole, n int) {
+		prose := strings.TrimSpace(p.Prose)
+		switch role {
+		case roleObjective:
+			ret.Objective = prose
+		case roleRecommendation:
+			ret.Requirements[len(ret.Requirements)-1].Recommendation = prose
+		case roleRequirement:
+			ret.Requirements = append(ret.Requirements, &compliance.Requirement{
+				ID:   requirementID(c.ID, p.ID, n),
+				Text: prose,
+			})
+		}
+	})
+	return ret
+}
+
+// partRole is what a part of a control with no controls nested is read as.
+type partRole int
+
+const (
+	roleObjective partRole = iota
+	roleRecommendation
+	roleRequirement
+)
+
+// eachPart calls fn with each part of a control that is read into the
+// framework and what it is read as. A requirement comes with its number
+// in the control, which is its place among the requirements.
+//
+// A part that records what it is in its catalog stays that, whatever a
+// profile removed or added before it: a requirement keeps its number, and
+// a recommendation is not read as a requirement when the one it was of is
+// gone. See pinRequirementIDs.
+func eachPart(c *oscal.Control, fn func(p *oscal.Part, role partRole, n int)) {
+	// The numbers recorded are taken
+	taken := map[int]struct{}{}
+	var collect func(parts []oscal.Part)
+	collect = func(parts []oscal.Part) {
+		for i := range parts {
+			if n := pinnedNumber(&parts[i]); n > 0 {
+				taken[n] = struct{}{}
+			}
+			collect(list(parts[i].Parts))
+		}
+	}
+	collect(list(c.Parts))
+
+	next, requirements, objective := 0, 0, false
 	var walk func(parts []oscal.Part)
 	walk = func(parts []oscal.Part) {
 		for i := range parts {
@@ -218,25 +267,57 @@ func toControl(groupID string, c *oscal.Control) *compliance.Control {
 			prose := strings.TrimSpace(p.Prose)
 			switch {
 			case len(list(p.Parts)) > 0:
-				if (p.Name == partObjective || p.Name == partStatement) && ret.Objective == "" {
-					ret.Objective = prose
+				if (p.Name == partObjective || p.Name == partStatement) && !objective {
+					objective = prose != ""
+					fn(p, roleObjective, 0)
 				}
 				walk(list(p.Parts))
-			case p.Name == partObjective && ret.Objective == "":
-				ret.Objective = prose
-			case p.Name == partRecommendation && len(ret.Requirements) > 0:
-				ret.Requirements[len(ret.Requirements)-1].Recommendation = prose
+			case p.Name == partObjective && !objective:
+				objective = prose != ""
+				fn(p, roleObjective, 0)
+			case p.Name == partRecommendation && requirements > 0 && pinnedNumber(p) == 0:
+				fn(p, roleRecommendation, 0)
+			case hasProperty(p.Props, propRecommendation):
+				// The recommendation of a requirement a profile removed
 			case prose != "":
-				n++
-				ret.Requirements = append(ret.Requirements, &compliance.Requirement{
-					ID:   requirementID(c.ID, p.ID, n),
-					Text: prose,
-				})
+				requirements++
+				n := pinnedNumber(p)
+				if n == 0 {
+					for next++; ; next++ {
+						if _, ok := taken[next]; !ok {
+							break
+						}
+					}
+					n = next
+				}
+				fn(p, roleRequirement, n)
 			}
 		}
 	}
 	walk(list(c.Parts))
-	return ret
+}
+
+// hasProperty tells if a list of properties has one of the importer.
+func hasProperty(props *[]oscal.Property, name string) bool {
+	for _, prop := range list(props) {
+		if prop.Ns == propNamespace && prop.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// pinnedNumber returns the number recorded in a part as the one it has as
+// a requirement, or zero.
+func pinnedNumber(p *oscal.Part) int {
+	for _, prop := range list(p.Props) {
+		if prop.Ns == propNamespace && prop.Name == propRequirementNumber {
+			if n, err := strconv.Atoi(prop.Value); err == nil && n > 0 {
+				return n
+			}
+		}
+	}
+	return 0
 }
 
 // toRequirement reads a control nested in another as a requirement of it:
