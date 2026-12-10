@@ -48,7 +48,7 @@ import (
 	"github.com/policylabs/compliance"
 )
 
-// Format is the format recorded in the source of the frameworks read.
+// Format is the format recorded in the definition of the frameworks read.
 const Format = "oscal"
 
 // ungrouped is the id of the group given to the controls of a catalog that
@@ -112,7 +112,7 @@ func ParseFile(path string, opts ...Option) (*compliance.Framework, error) {
 }
 
 // Parse reads the framework an OSCAL catalog defines, written as JSON. The
-// framework is validated and its source records the digest of the data.
+// framework is validated and its definition records the digest of the data.
 //
 // The id of the framework is made from the title of the catalog, not from
 // its uuid.
@@ -134,7 +134,7 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 	cat := doc.Catalog
 
 	sum := sha256.Sum256(data)
-	return toFramework(cat, &cat.Metadata, &compliance.Source{
+	return toFramework(cat, &cat.Metadata, &compliance.Definition{
 		URI:    o.uri,
 		Format: Format,
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
@@ -144,12 +144,12 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 // toFramework reads the framework a catalog defines. The framework is
 // named by the metadata, which is not always the catalog's own: a profile
 // names the framework it selects from the catalogs it imports.
-func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.Source) (*compliance.Framework, error) {
+func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.Definition) (*compliance.Framework, error) {
 	fw := &compliance.Framework{
-		ID:      slugify(meta.Title),
-		Title:   strings.TrimSpace(meta.Title),
-		Version: meta.Version,
-		Source:  source,
+		ID:         slugify(meta.Title),
+		Title:      strings.TrimSpace(meta.Title),
+		Version:    meta.Version,
+		Definition: source,
 	}
 
 	// The resources of the back matter are what the links of the

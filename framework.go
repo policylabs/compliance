@@ -20,7 +20,7 @@ type Framework struct {
 	// ID is the identifier the definition gives itself (osps-baseline).
 	// It is not what identifies the framework when matching evaluation
 	// results to it: that is where the definition was read from, see
-	// Source.
+	// Definition.
 	ID string
 
 	// Title is the name of the framework.
@@ -33,9 +33,9 @@ type Framework struct {
 	// Description says what the framework is for.
 	Description string
 
-	// Source is where the definition was read from. Nil when the
-	// framework was not read from a document.
-	Source *Source
+	// Definition is the document the framework was read from. Nil when
+	// it was not read from one.
+	Definition *Definition
 
 	// Profiles are the subsets of the framework that can be asked for on
 	// their own (maturity-1). A requirement lists the profiles it
@@ -60,8 +60,8 @@ type Framework struct {
 	References []*Reference
 }
 
-// Source is the document a framework definition was read from.
-type Source struct {
+// Definition is the document a framework was read from.
+type Definition struct {
 	// URI is the location of the document. It is what identifies the
 	// framework: two definitions read from the same URI are the same
 	// framework, whatever they call themselves.
@@ -78,20 +78,20 @@ type Source struct {
 	// its controls from, and the profiles between them. The controls of
 	// the framework are theirs, so what is said of a framework defined by
 	// one of them is said of this one too.
-	Imports []*Source
+	Imports []*Definition
 }
 
-// URIs returns the locations that identify the framework of the source:
+// URIs returns the locations that identify the framework of a definition:
 // its own, and those of the documents it imports, at any depth.
-func (s *Source) URIs() []string {
-	if s == nil {
+func (d *Definition) URIs() []string {
+	if d == nil {
 		return nil
 	}
 	ret := []string{}
-	if s.URI != "" {
-		ret = append(ret, s.URI)
+	if d.URI != "" {
+		ret = append(ret, d.URI)
 	}
-	for _, imported := range s.Imports {
+	for _, imported := range d.Imports {
 		for _, uri := range imported.URIs() {
 			if !slices.Contains(ret, uri) {
 				ret = append(ret, uri)

@@ -99,9 +99,9 @@ func TestLoadURL(t *testing.T) {
 		fw, err := Load(t.Context(), location, WithLevels([]string{"maturity-1", "maturity-2"}))
 		require.NoError(t, err)
 		require.Equal(t, "test-framework", fw.ID)
-		require.Equal(t, &compliance.Source{
+		require.Equal(t, &compliance.Definition{
 			URI: location, Format: gemara.Format, Digest: digest(read(t, gemaraFile)),
-		}, fw.Source)
+		}, fw.Definition)
 		require.Equal(t, [][]string{{"maturity-1", "maturity-2"}}, fw.Levels)
 	})
 
@@ -111,9 +111,9 @@ func TestLoadURL(t *testing.T) {
 		fw, err := Load(t.Context(), location)
 		require.NoError(t, err)
 		require.Equal(t, "test-framework-oscal", fw.ID)
-		require.Equal(t, &compliance.Source{
+		require.Equal(t, &compliance.Definition{
 			URI: location, Format: oscal.Format, Digest: digest(read(t, oscalFile)),
-		}, fw.Source)
+		}, fw.Definition)
 	})
 
 	// A mirror of a definition published elsewhere
@@ -121,7 +121,7 @@ func TestLoadURL(t *testing.T) {
 		t.Parallel()
 		fw, err := Load(t.Context(), server.URL+"/framework", WithURI("https://example.com/canonical.json"))
 		require.NoError(t, err)
-		require.Equal(t, "https://example.com/canonical.json", fw.Source.URI)
+		require.Equal(t, "https://example.com/canonical.json", fw.Definition.URI)
 	})
 
 	t.Run("not-found", func(t *testing.T) {
@@ -182,16 +182,16 @@ func TestLoadPath(t *testing.T) {
 			fw, err := Load(t.Context(), tc.location)
 			require.NoError(t, err)
 			require.Equal(t, tc.id, fw.ID)
-			require.Equal(t, tc.format, fw.Source.Format)
-			require.Empty(t, fw.Source.URI, "a path identifies nothing")
-			require.Equal(t, tc.hasDigest, len(fw.Source.Digest) > 0)
+			require.Equal(t, tc.format, fw.Definition.Format)
+			require.Empty(t, fw.Definition.URI, "a path identifies nothing")
+			require.Equal(t, tc.hasDigest, len(fw.Definition.Digest) > 0)
 		})
 	}
 
 	// The URI of a local copy is stated
 	fw, err := Load(t.Context(), gemaraDir, WithURI("https://example.com/fw/"))
 	require.NoError(t, err)
-	require.Equal(t, "https://example.com/fw/", fw.Source.URI)
+	require.Equal(t, "https://example.com/fw/", fw.Definition.URI)
 }
 
 func TestLoadErrors(t *testing.T) {
@@ -224,12 +224,12 @@ func TestParse(t *testing.T) {
 	t.Parallel()
 	fw, err := Parse(read(t, gemaraFile), WithURI("https://example.com/fw.yaml"))
 	require.NoError(t, err)
-	require.Equal(t, gemara.Format, fw.Source.Format)
-	require.Equal(t, "https://example.com/fw.yaml", fw.Source.URI)
+	require.Equal(t, gemara.Format, fw.Definition.Format)
+	require.Equal(t, "https://example.com/fw.yaml", fw.Definition.URI)
 
 	fw, err = Parse(read(t, oscalFile))
 	require.NoError(t, err)
-	require.Equal(t, oscal.Format, fw.Source.Format)
+	require.Equal(t, oscal.Format, fw.Definition.Format)
 
 	_, err = Parse([]byte("just some text"))
 	require.ErrorIs(t, err, ErrUnknownFormat)
@@ -270,14 +270,14 @@ func TestLoadProfilePath(t *testing.T) {
 	require.Equal(t, []string{"TEST-AC-01", "TEST-XX-01"}, controlIDs(fw))
 	require.Len(t, fw.Control("TEST-AC-01").Requirements, 2)
 	// The catalog it imports is a file, which identifies nothing
-	require.Equal(t, &compliance.Source{
+	require.Equal(t, &compliance.Definition{
 		URI:    "https://example.com/profile.json",
 		Format: oscal.Format,
 		Digest: digest(read(t, path)),
-		Imports: []*compliance.Source{
+		Imports: []*compliance.Definition{
 			{Format: oscal.Format, Digest: digest(read(t, oscalFile))},
 		},
-	}, fw.Source)
+	}, fw.Definition)
 
 	abs, err := filepath.Abs(oscalFile)
 	require.NoError(t, err)
@@ -304,7 +304,7 @@ func TestLoadProfilePath(t *testing.T) {
 			fw, err := Load(t.Context(), path)
 			require.NoError(t, err)
 			require.Len(t, fw.Controls, 4)
-			require.Empty(t, fw.Source.URI)
+			require.Empty(t, fw.Definition.URI)
 		})
 	}
 
@@ -365,11 +365,11 @@ func TestLoadProfileURL(t *testing.T) {
 			fw, err := Load(t.Context(), location)
 			require.NoError(t, err)
 			require.Len(t, fw.Controls, 4)
-			require.Equal(t, location, fw.Source.URI)
+			require.Equal(t, location, fw.Definition.URI)
 			// The framework is also the one of the catalog it imports,
 			// by the URL it was fetched from
-			require.Contains(t, fw.Source.URIs(), server.URL+"/catalogs/catalog.json")
-			require.Equal(t, location, fw.Source.URIs()[0])
+			require.Contains(t, fw.Definition.URIs(), server.URL+"/catalogs/catalog.json")
+			require.Equal(t, location, fw.Definition.URIs()[0])
 		})
 	}
 	fw, err := Load(t.Context(), server.URL+"/profiles/of-profile.json")
@@ -378,7 +378,7 @@ func TestLoadProfileURL(t *testing.T) {
 		server.URL + "/profiles/of-profile.json",
 		server.URL + "/profiles/relative.json",
 		server.URL + "/catalogs/catalog.json",
-	}, fw.Source.URIs())
+	}, fw.Definition.URIs())
 
 	for _, name := range []string{"file-url", "of-file-url"} {
 		_, err := Load(t.Context(), server.URL+"/profiles/"+name+".json")

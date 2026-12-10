@@ -19,7 +19,7 @@ import (
 	"github.com/policylabs/compliance"
 )
 
-// Format is the format recorded in the source of the frameworks read.
+// Format is the format recorded in the definition of the frameworks read.
 const Format = "gemara"
 
 // ErrNotControlCatalog is the error of a document that is not a gemara
@@ -71,7 +71,7 @@ func ParseFile(path string, opts ...Option) (*compliance.Framework, error) {
 }
 
 // Parse reads the framework a gemara control catalog defines, written as
-// YAML or JSON. The source of the framework records the digest of the
+// YAML or JSON. The definition of the framework records the digest of the
 // data.
 func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
@@ -87,7 +87,7 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 	}
 
 	sum := sha256.Sum256(data)
-	fw.Source.Digest = map[string]string{"sha256": hex.EncodeToString(sum[:])}
+	fw.Definition.Digest = map[string]string{"sha256": hex.EncodeToString(sum[:])}
 	return fw, nil
 }
 
@@ -116,7 +116,7 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 		Title:       strings.TrimSpace(catalog.Title),
 		Version:     catalog.Metadata.Version,
 		Description: strings.TrimSpace(catalog.Metadata.Description),
-		Source:      &compliance.Source{URI: o.uri, Format: Format},
+		Definition:  &compliance.Definition{URI: o.uri, Format: Format},
 		Levels:      o.levels,
 	}
 

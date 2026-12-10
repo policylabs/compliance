@@ -26,7 +26,7 @@ func TestToCatalogRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	// The source is of the document read, not of the framework
-	back.Source = fw.Source
+	back.Definition = fw.Definition
 	require.Equal(t, fw, back)
 }
 

@@ -14,8 +14,8 @@ const matchURI = "https://example.com/osps.gemara.yaml"
 // matchFramework is a framework read from matchURI.
 func matchFramework() *Framework {
 	return &Framework{
-		ID:     "osps-baseline",
-		Source: &Source{URI: matchURI},
+		ID:         "osps-baseline",
+		Definition: &Definition{URI: matchURI},
 		Controls: []*Control{
 			{
 				ID: "OSPS-AC-03",
@@ -176,16 +176,16 @@ func TestMatchImports(t *testing.T) {
 		baseURI    = "https://example.com/base.json"
 	)
 	fw := matchFramework()
-	fw.Source = &Source{
+	fw.Definition = &Definition{
 		URI: profileURI,
-		Imports: []*Source{
-			{URI: baseURI, Imports: []*Source{{URI: matchURI}, {}}},
+		Imports: []*Definition{
+			{URI: baseURI, Imports: []*Definition{{URI: matchURI}, {}}},
 			{URI: matchURI},
 		},
 	}
-	require.Equal(t, []string{profileURI, baseURI, matchURI}, fw.Source.URIs())
+	require.Equal(t, []string{profileURI, baseURI, matchURI}, fw.Definition.URIs())
 
-	for _, uri := range fw.Source.URIs() {
+	for _, uri := range fw.Definition.URIs() {
 		match := NewMatcher(fw).Match(assessmentOf(uri, "baseline", "", "07", ""))
 		require.NotNil(t, match, uri)
 		require.Equal(t, ByDefinition, match.By)
@@ -198,13 +198,13 @@ func TestMatchImports(t *testing.T) {
 	require.Nil(t, NewMatcher(fw).Match(assessmentOf(matchURI, "OSPS", "AC", "99", "")))
 
 	// A framework with no URI of its own is told by those it imports
-	fw.Source.URI = ""
+	fw.Definition.URI = ""
 	match := NewMatcher(fw).Match(assessmentOf(matchURI, "baseline", "", "07", ""))
 	require.NotNil(t, match)
 	require.Equal(t, ByDefinition, match.By)
 	require.Nil(t, NewMatcher(fw).Match(assessmentOf(profileURI, "OSPS", "AC", "03", "")))
 
-	var none *Source
+	var none *Definition
 	require.Empty(t, none.URIs())
 }
 
@@ -212,9 +212,9 @@ func TestMatchImports(t *testing.T) {
 // definition: an assessment that declares one is matched by the other means.
 func TestMatchFrameworkWithNoURI(t *testing.T) {
 	t.Parallel()
-	for _, source := range []*Source{nil, {}} {
+	for _, source := range []*Definition{nil, {}} {
 		fw := matchFramework()
-		fw.Source = source
+		fw.Definition = source
 
 		match := NewMatcher(fw).Match(assessmentOf(matchURI, "OSPS", "AC", "03", "01"))
 		require.NotNil(t, match)

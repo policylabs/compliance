@@ -101,7 +101,7 @@ func WithMaxSize(size int64) Option {
 // URL can only import from URLs, never from the files of the machine.
 //
 // A framework is identified by where its definition is published. One
-// loaded from a URL records it as the URI of its source. A local path
+// loaded from a URL records it as the URI of its definition. A local path
 // identifies nothing, so a framework loaded from one has no URI unless
 // WithURI states it.
 func Load(ctx context.Context, location string, opts ...Option) (*compliance.Framework, error) {
