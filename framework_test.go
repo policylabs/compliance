@@ -172,6 +172,32 @@ func TestClassPath(t *testing.T) {
 	require.Len(t, fw.ClassPath("AC-keys"), 2)
 }
 
+// A framework written as JSON reads back the same, and says nothing of
+// what it does not have.
+func TestFrameworkJSON(t *testing.T) {
+	t.Parallel()
+	fw := testFramework()
+	fw.Definition = &Definition{
+		URI:     "https://example.com/fw.yaml",
+		Digest:  map[string]string{"sha256": "cafe"},
+		Imports: []*Definition{{URI: "https://example.com/base.yaml"}},
+	}
+	fw.References = []*Reference{{ID: "REF", URL: "https://example.com/ref"}}
+	fw.Controls[0].Links = []*Link{{Rel: "reference", Href: "#REF"}}
+	fw.Controls[0].Mappings = []*Mapping{{Reference: "REF", Entries: []string{"1.2"}}}
+	fw.Controls[1].Retired, fw.Controls[1].ReplacedBy = true, "FW-AC-01"
+
+	data, err := json.Marshal(fw)
+	require.NoError(t, err)
+	back := &Framework{}
+	require.NoError(t, json.Unmarshal(data, back))
+	require.Equal(t, fw, back)
+
+	bare, err := json.Marshal(&Framework{ID: "bare", Controls: []*Control{{ID: "C", Items: []*Item{{ID: "C.1"}}}}})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id": "bare", "controls": [{"id": "C", "items": [{"id": "C.1"}]}]}`, string(bare))
+}
+
 // A class written as JSON says its parent only when it has one.
 func TestClassJSON(t *testing.T) {
 	t.Parallel()
