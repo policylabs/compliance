@@ -4,9 +4,15 @@
 // Package ampel reads the assessments in AMPEL evaluation results: what each
 // policy, group and block that is bound to framework controls says of
 // them.
+//
+// An assessment says what was evaluated, the policy, and on what: the
+// attestations its tenets read, with who signed them, are its evidence. A
+// policy that failed only because the attestations it reads were not there
+// is marked inconclusive.
 package ampel
 
 import (
+	"maps"
 	"slices"
 
 	intoto "github.com/in-toto/attestation/go/v1"
@@ -190,19 +196,26 @@ func (r *reader) learn(id string, ref *papi.FrameworkRef) {
 	}
 }
 
+// missingAttestations is the message of a tenet AMPEL did not evaluate for
+// lack of the attestations it reads. It is the only thing that tells it
+// from a tenet that failed.
+const missingAttestations = "required attestations missing to verify subject"
+
 // detail is what results say of an evaluation beyond how it ended.
 type detail struct {
-	description string
-	group       string
-	errors      []string
-	parts       []*compliance.Part
+	description  string
+	group        string
+	errors       []string
+	parts        []*compliance.Part
+	evidence     []*v0.Attestation
+	inconclusive bool
 }
 
 // add records what something evaluated says of the controls it is bound
 // to.
 func (r *reader) add(
-	controls []*papi.Control, status, source string, subject *intoto.ResourceDescriptor, date *timestamppb.Timestamp,
-	d *detail,
+	controls []*papi.Control, status string, policy *intoto.ResourceDescriptor,
+	subject *intoto.ResourceDescriptor, date *timestamppb.Timestamp, d *detail,
 ) {
 	for _, ctl := range controls {
 		// A control with no id binds to nothing
@@ -222,11 +235,13 @@ func (r *reader) add(
 				Title: ctl.GetTitle(),
 			},
 			Assessment: &v0.Assessment{
-				Status:   status,
-				Policy:   &intoto.ResourceDescriptor{Name: source},
-				Source:   r.attestation,
-				Time:     date,
-				Messages: d.errors,
+				Status:       status,
+				Policy:       policy,
+				Evidence:     d.evidence,
+				Source:       r.attestation,
+				Time:         date,
+				Inconclusive: d.inconclusive,
+				Messages:     d.errors,
 			},
 			Subject:     toSubject(subject),
 			Description: d.description,
@@ -240,12 +255,15 @@ func (r *reader) add(
 // it.
 func (r *reader) result(result *papi.Result, group string) {
 	r.add(
-		result.GetMeta().GetControls(), result.GetStatus(), result.GetPolicy().GetId(),
+		result.GetMeta().GetControls(), result.GetStatus(),
+		policyOf(result.GetPolicy().GetId(), result.GetPolicy().GetLocation(), result.GetMeta().GetOrigin()),
 		result.GetSubject(), result.GetDateEnd(),
 		&detail{
-			description: result.GetMeta().GetDescription(),
-			group:       group,
-			errors:      resultErrors(result),
+			description:  result.GetMeta().GetDescription(),
+			group:        group,
+			errors:       resultErrors(result),
+			evidence:     evidenceOf(result),
+			inconclusive: inconclusive(result.GetStatus(), result),
 		},
 	)
 }
@@ -253,30 +271,109 @@ func (r *reader) result(result *papi.Result, group string) {
 func (r *reader) group(group *papi.ResultGroup) {
 	id := group.GetGroup().GetId()
 	d := &detail{}
+	var all []*papi.Result
 	for _, block := range group.GetEvalResults() {
-		d.parts = append(d.parts, parts(block.GetResults())...)
+		all = append(all, block.GetResults()...)
 	}
+	d.parts = parts(all)
+	d.evidence = evidenceOf(all...)
+	d.inconclusive = inconclusive(group.GetStatus(), all...)
 	if msg := group.GetError(); msg != "" {
 		d.errors = []string{msg}
 	}
 	r.add(
-		group.GetMeta().GetControls(), group.GetStatus(), id,
+		group.GetMeta().GetControls(), group.GetStatus(),
+		policyOf(id, group.GetGroup().GetLocation(), group.GetMeta().GetOrigin()),
 		group.GetSubject(), group.GetDateEnd(), d,
 	)
 	for _, block := range group.GetEvalResults() {
-		d := &detail{group: id, parts: parts(block.GetResults())}
+		d := &detail{
+			group:        id,
+			parts:        parts(block.GetResults()),
+			evidence:     evidenceOf(block.GetResults()...),
+			inconclusive: inconclusive(block.GetStatus(), block.GetResults()...),
+		}
 		if msg := block.GetError().GetMessage(); msg != "" {
 			d.errors = []string{msg}
 		}
-		// A block has no subject or date of its own
+		// A block has no subject or date of its own, and nothing says
+		// where it was read from: it is part of its group
 		r.add(
-			block.GetMeta().GetControls(), block.GetStatus(), block.GetId(),
+			block.GetMeta().GetControls(), block.GetStatus(), policyOf(block.GetId(), nil, nil),
 			group.GetSubject(), group.GetDateEnd(), d,
 		)
 		for _, result := range block.GetResults() {
 			r.result(result, id)
 		}
 	}
+}
+
+// policyOf describes what was evaluated: its id in the results, where it
+// was read from when they say, and its digest. The location is the one
+// the policy was referenced at, and for lack of one that of its origin;
+// the digest is that of the policy as the compiler read it.
+func policyOf(id string, location, origin *intoto.ResourceDescriptor) *intoto.ResourceDescriptor {
+	policy := &intoto.ResourceDescriptor{Name: id, Uri: location.GetUri()}
+	if policy.GetUri() == "" {
+		policy.Uri = origin.GetUri()
+	}
+	switch {
+	case len(origin.GetDigest()) > 0:
+		policy.Digest = maps.Clone(origin.GetDigest())
+	case len(location.GetDigest()) > 0:
+		policy.Digest = maps.Clone(location.GetDigest())
+	}
+	return policy
+}
+
+// evidenceOf returns the attestations the tenets of policies were
+// evaluated on, each one once: its type, the attestation and who signed
+// it, as the evaluation verified them.
+func evidenceOf(results ...*papi.Result) []*v0.Attestation {
+	var ret []*v0.Attestation
+	for _, result := range results {
+		for _, er := range result.GetEvalResults() {
+			for _, ref := range er.GetStatements() {
+				att := &v0.Attestation{PredicateType: ref.GetType()}
+				if ref.GetAttestation() != nil {
+					if clone, ok := proto.Clone(ref.GetAttestation()).(*intoto.ResourceDescriptor); ok {
+						att.Attestation = clone
+					}
+				}
+				for _, identity := range ref.GetIdentities() {
+					if principal := identity.Principal(); principal != "" && !slices.Contains(att.Signers, principal) {
+						att.Signers = append(att.Signers, principal)
+					}
+				}
+				if !slices.ContainsFunc(ret, func(o *v0.Attestation) bool { return proto.Equal(o, att) }) {
+					ret = append(ret, att)
+				}
+			}
+		}
+	}
+	return ret
+}
+
+// inconclusive reports if something that did not pass failed only for
+// lack of attestations: every tenet of its policies that did not hold was
+// left without evaluating for missing them. The failure may be one of
+// timing: the attestations had not landed.
+func inconclusive(status string, results ...*papi.Result) bool {
+	if status != papi.StatusFAIL && status != papi.StatusSOFTFAIL {
+		return false
+	}
+	missing := false
+	for _, result := range results {
+		for _, er := range result.GetEvalResults() {
+			switch msg := er.GetError().GetMessage(); {
+			case msg == missingAttestations:
+				missing = true
+			case msg != "" || er.GetStatus() == papi.StatusFAIL || er.GetStatus() == papi.StatusSOFTFAIL:
+				return false
+			}
+		}
+	}
+	return missing
 }
 
 // parts returns the policies something made of them was drawn from.

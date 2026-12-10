@@ -14,6 +14,7 @@ import (
 	sapi "github.com/policylabs/signer/api/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/policylabs/compliance"
@@ -155,8 +156,18 @@ func TestFromVSA(t *testing.T) {
 				},
 				PredicateType: string(PredicateTypeVSA),
 			}, e.Source), name)
+			require.Equal(t, "git+https://github.com/example/policies#set.json", e.GetPolicy().GetUri(), name)
 		}
 	}
+
+	// The inputs of a summary are the evidence of what it lists: where
+	// they are and their digests, which is all a summary says of them
+	assessments, err := FromStatement(statementOf(PredicateTypeVSA, nil, vsaJSON))
+	require.NoError(t, err)
+	require.Len(t, assessments[0].GetEvidence(), 1)
+	require.True(t, proto.Equal(&v0.Attestation{
+		Attestation: &intoto.ResourceDescriptor{Uri: "file:a.intoto.json", Digest: map[string]string{"sha256": "beef"}},
+	}, assessments[0].GetEvidence()[0]))
 }
 
 func TestFromSVR(t *testing.T) {
@@ -167,8 +178,11 @@ func TestFromSVR(t *testing.T) {
 	require.Equal(t, source, assessments[0].GetPolicy().GetName())
 	require.Equal(t, verified, assessments[0].GetTime().AsTime())
 	require.Equal(t, string(PredicateTypeSVR), assessments[0].Source.GetPredicateType())
+	require.Equal(t, map[string]string{"sha256": "f00d"}, assessments[0].GetPolicy().GetDigest())
+	require.Empty(t, assessments[0].GetEvidence(), "a result lists no inputs")
 
-	// Parsed, its policy is opaque: the verifier is the source
+	// Parsed, its policy can be anything: with none, the verifier names
+	// the verification
 	parsed := &svr.SimpleVerificationResult{
 		Verifier:    &svr.SimpleVerificationResult_Verifier{Id: "https://carabiner.dev/ampel@v1"},
 		TimeCreated: timestamppb.New(verified),
@@ -179,6 +193,24 @@ func TestFromSVR(t *testing.T) {
 	require.Equal(t, []string{"OSPS_AC_03"}, labels(assessments))
 	require.Equal(t, "https://carabiner.dev/ampel@v1", assessments[0].GetPolicy().GetName())
 	require.Equal(t, verified, assessments[0].GetTime().AsTime())
+
+	// And it is read when it is the descriptor AMPEL writes
+	policy, err := anypb.New(&intoto.ResourceDescriptor{
+		Uri: "git+https://github.com/example/policies#set.json", Digest: map[string]string{"sha256": "f00d"},
+	})
+	require.NoError(t, err)
+	parsed.Verifier.Policy = policy
+	assessments, err = FromStatement(statementOf(PredicateTypeSVR, parsed, ""))
+	require.NoError(t, err)
+	require.Equal(t, source, assessments[0].GetPolicy().GetName())
+	require.Equal(t, map[string]string{"sha256": "f00d"}, assessments[0].GetPolicy().GetDigest())
+
+	// Anything else is not
+	parsed.Verifier.Policy, err = anypb.New(timestamppb.New(verified))
+	require.NoError(t, err)
+	assessments, err = FromStatement(statementOf(PredicateTypeSVR, parsed, ""))
+	require.NoError(t, err)
+	require.Equal(t, "https://carabiner.dev/ampel@v1", assessments[0].GetPolicy().GetName())
 }
 
 // There is an assessment of each subject of the statement.
