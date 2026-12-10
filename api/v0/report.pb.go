@@ -56,7 +56,7 @@ type Report struct {
 	//	NOT_EVALUATED   nothing asked for was evaluated, and that was
 	//	                allowed
 	//	NOT_APPLICABLE  the framework asks for nothing in the profile, or
-	//	                all of it was skipped
+	//	                all of it was excluded
 	Status string `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	// complete is set when everything asked for was evaluated. A check
 	// that allows items that were not evaluated can pass without
@@ -307,9 +307,9 @@ type Parameters struct {
 	// allow_not_evaluated is set when items nothing evaluated did
 	// not fail the check.
 	AllowNotEvaluated bool `protobuf:"varint,1,opt,name=allow_not_evaluated,json=allowNotEvaluated,proto3" json:"allow_not_evaluated,omitempty"`
-	// skipped lists the controls and items left out of the check,
+	// excluded lists the controls and items left out of the check,
 	// by their id in the framework.
-	Skipped []string `protobuf:"bytes,2,rep,name=skipped,proto3" json:"skipped,omitempty"`
+	Excluded []string `protobuf:"bytes,2,rep,name=excluded,proto3" json:"excluded,omitempty"`
 	// aliases are the other identifiers the framework was accepted under
 	// when matching assessments to it.
 	Aliases       []string `protobuf:"bytes,3,rep,name=aliases,proto3" json:"aliases,omitempty"`
@@ -354,9 +354,9 @@ func (x *Parameters) GetAllowNotEvaluated() bool {
 	return false
 }
 
-func (x *Parameters) GetSkipped() []string {
+func (x *Parameters) GetExcluded() []string {
 	if x != nil {
-		return x.Skipped
+		return x.Excluded
 	}
 	return nil
 }
@@ -384,7 +384,7 @@ type Control struct {
 	//	PARTIAL         some passed and nothing evaluated the others
 	//	NOT_EVALUATED   nothing evaluated any of it
 	//	NOT_APPLICABLE  it is retired, or asks for nothing in the profile
-	//	SKIPPED         it was left out of the check
+	//	EXCLUDED        it was left out of the check
 	Status string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
 	// items are the items of the control, all of them and in
 	// its order.
@@ -485,7 +485,7 @@ type Item struct {
 	// status of the item: FAIL when any assessment of it failed,
 	// otherwise SOFTFAIL when any failed unenforced, otherwise PASS when
 	// any passed. NOT_EVALUATED when it has none, NOT_APPLICABLE when the
-	// profile does not ask for it, SKIPPED when it was left out of the
+	// profile does not ask for it, EXCLUDED when it was left out of the
 	// check.
 	Status string `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
 	// inherited is set when the status comes from the assessments of the
@@ -769,11 +769,11 @@ const file_policylabs_compliance_v0_report_proto_rawDesc = "" +
 	"\n" +
 	"definition\x18\x04 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\n" +
 	"definition\x12D\n" +
-	"\aimports\x18\x05 \x03(\v2*.in_toto_attestation.v1.ResourceDescriptorR\aimports\"p\n" +
+	"\aimports\x18\x05 \x03(\v2*.in_toto_attestation.v1.ResourceDescriptorR\aimports\"r\n" +
 	"\n" +
 	"Parameters\x12.\n" +
-	"\x13allow_not_evaluated\x18\x01 \x01(\bR\x11allowNotEvaluated\x12\x18\n" +
-	"\askipped\x18\x02 \x03(\tR\askipped\x12\x18\n" +
+	"\x13allow_not_evaluated\x18\x01 \x01(\bR\x11allowNotEvaluated\x12\x1a\n" +
+	"\bexcluded\x18\x02 \x03(\tR\bexcluded\x12\x18\n" +
 	"\aaliases\x18\x03 \x03(\tR\aaliases\"\xdb\x01\n" +
 	"\aControl\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +

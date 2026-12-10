@@ -419,14 +419,14 @@ func TestCheckAllowNotEvaluated(t *testing.T) {
 }
 
 // Controls and items can be left out of a check.
-func TestCheckSkip(t *testing.T) {
+func TestCheckExclude(t *testing.T) {
 	t.Parallel()
 	assessments := []*Assessment{
 		ev("a", "01.01", StatusPass), ev("b", "01.02", StatusFail),
 		ev("c", "02", StatusFail),
 	}
 
-	// Without skipping: a failed item, a failed control and one
+	// Without excluding: a failed item, a failed control and one
 	// that was not evaluated
 	report, err := Check(checkFramework(), assessments, &Options{})
 	require.NoError(t, err)
@@ -434,7 +434,7 @@ func TestCheckSkip(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
-		skip     []string
+		exclude  []string
 		status   string
 		complete bool
 		expect   map[string]string
@@ -444,7 +444,7 @@ func TestCheckSkip(t *testing.T) {
 			[]string{"FW-A-01.02"},
 			StatusFail, false,
 			map[string]string{
-				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusSkipped,
+				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusExcluded,
 				"FW-A-02": StatusFail, "FW-A-02.01": StatusFail + "*",
 				"FW-A-03": StatusNotEvaluated,
 			},
@@ -455,20 +455,20 @@ func TestCheckSkip(t *testing.T) {
 			[]string{"fw_a_01.02", "FW-A-02", "fw-a-03"},
 			StatusPass, true,
 			map[string]string{
-				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusSkipped,
-				"FW-A-02": StatusSkipped, "FW-A-02.01": StatusSkipped,
-				"FW-A-03": StatusSkipped,
+				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusExcluded,
+				"FW-A-02": StatusExcluded, "FW-A-02.01": StatusExcluded,
+				"FW-A-03": StatusExcluded,
 			},
 		},
 		{
-			// Every item of a control skipped skips it
+			// Every item of a control excluded excludes it
 			"every-item-of-a-control",
 			[]string{"FW-A-01.01", "FW-A-01.02", "FW-A-02.01", "FW-A-03"},
 			StatusNotApplicable, false,
 			map[string]string{
-				"FW-A-01": StatusSkipped, "FW-A-01.01": StatusSkipped, "FW-A-01.02": StatusSkipped,
-				"FW-A-02": StatusSkipped, "FW-A-02.01": StatusSkipped,
-				"FW-A-03": StatusSkipped,
+				"FW-A-01": StatusExcluded, "FW-A-01.01": StatusExcluded, "FW-A-01.02": StatusExcluded,
+				"FW-A-02": StatusExcluded, "FW-A-02.01": StatusExcluded,
+				"FW-A-03": StatusExcluded,
 			},
 		},
 		{
@@ -477,15 +477,15 @@ func TestCheckSkip(t *testing.T) {
 			[]string{"FW-A-04", "FW-A-02", "FW-A-03", "FW-A-01.02"},
 			StatusPass, true,
 			map[string]string{
-				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusSkipped,
-				"FW-A-02": StatusSkipped, "FW-A-02.01": StatusSkipped,
-				"FW-A-03": StatusSkipped,
+				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusExcluded,
+				"FW-A-02": StatusExcluded, "FW-A-02.01": StatusExcluded,
+				"FW-A-03": StatusExcluded,
 			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			report, err := Check(checkFramework(), assessments, &Options{Skip: tc.skip})
+			report, err := Check(checkFramework(), assessments, &Options{Exclude: tc.exclude})
 			require.NoError(t, err)
 			require.Equal(t, tc.status, report.Status)
 			require.Equal(t, tc.complete, report.Complete)
@@ -496,17 +496,17 @@ func TestCheckSkip(t *testing.T) {
 		})
 	}
 
-	// The assessments of what is skipped are still reported
-	report, err = Check(checkFramework(), assessments, &Options{Skip: []string{"FW-A-02"}})
+	// The assessments of what is excluded are still reported
+	report, err = Check(checkFramework(), assessments, &Options{Exclude: []string{"FW-A-02"}})
 	require.NoError(t, err)
 	require.Len(t, report.Controls[1].Assessments, 1)
 
-	// Outside of the profile, a skipped item is not asked for
-	report, err = Check(checkFramework(), assessments, &Options{Profile: "l1", Skip: []string{"FW-A-01.02"}})
+	// Outside of the profile, an excluded item is not asked for
+	report, err = Check(checkFramework(), assessments, &Options{Profile: "l1", Exclude: []string{"FW-A-01.02"}})
 	require.NoError(t, err)
 	require.Equal(t, StatusNotApplicable, statuses(report)["FW-A-01.02"])
 
-	_, err = Check(checkFramework(), assessments, &Options{Skip: []string{"FW-A-02", "FW-A-99"}})
+	_, err = Check(checkFramework(), assessments, &Options{Exclude: []string{"FW-A-02", "FW-A-99"}})
 	require.ErrorIs(t, err, ErrUnknownControl)
 	require.ErrorContains(t, err, "FW-A-99")
 }

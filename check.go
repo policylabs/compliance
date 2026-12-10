@@ -28,10 +28,10 @@ const (
 	// passed and others no assessment says anything of.
 	StatusPartial = "PARTIAL"
 
-	// StatusSkipped is the status of an item or a control the
+	// StatusExcluded is the status of an item or a control the
 	// caller of the check asked to leave out of it. It is not the status
 	// of an evaluation that was skipped, which is StatusSkip.
-	StatusSkipped = "SKIPPED"
+	StatusExcluded = "EXCLUDED"
 )
 
 // Options say what a check is of. A check with no options is of the whole
@@ -58,12 +58,12 @@ type Options struct {
 	// the same, and the report is marked as not complete.
 	AllowNotEvaluated bool
 
-	// Skip lists controls and items to leave out of the check,
-	// by their id in the framework. They are reported as skipped and
+	// Exclude lists controls and items to leave out of the check,
+	// by their id in the framework. They are reported as excluded and
 	// count neither for nor against the subject, whatever the assessments
-	// say of them. Skipping a control skips its items. Naming
+	// say of them. Excluding a control excludes its items. Naming
 	// one the framework does not have is an error.
-	Skip []string
+	Exclude []string
 }
 
 // Report is the outcome of checking a framework against assessments.
@@ -87,7 +87,7 @@ type Report struct {
 	//
 	// It is NOT_APPLICABLE when nothing is asked for, so nothing could
 	// be checked: the framework has no items in the profile, or
-	// all of them were skipped.
+	// all of them were excluded.
 	Status string
 
 	// Complete is set when everything asked for was evaluated. A check
@@ -128,7 +128,7 @@ type ControlReport struct {
 	//   - NOT_EVALUATED when nothing says any of it was evaluated;
 	//   - NOT_APPLICABLE when it is retired or asks for nothing in the
 	//     profile;
-	//   - SKIPPED when it, or every item it asks for, was left out
+	//   - EXCLUDED when it, or every item it asks for, was left out
 	//     of the check.
 	//
 	// A control with no items takes its status from the assessments
@@ -152,7 +152,7 @@ type ItemReport struct {
 	// Status of the item: FAIL when any assessment of it failed,
 	// otherwise SOFTFAIL when any soft failed, otherwise PASS when any
 	// passed. NOT_EVALUATED when there is none, NOT_APPLICABLE when the
-	// item is not asked for, and SKIPPED when it was left out of
+	// item is not asked for, and EXCLUDED when it was left out of
 	// the check.
 	Status string
 
@@ -189,7 +189,7 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 	}
 
 	matcher := NewMatcher(fw, opts.Aliases...)
-	skipControls, skipItems, err := matcher.skips(opts.Skip)
+	excludedControls, excludedItems, err := matcher.excludes(opts.Exclude)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 		}
 		whole := rollup(cr.Assessments)
 
-		skipped := 0
+		excluded := 0
 		applicable := make([]string, 0, len(control.Items))
 		for _, item := range control.Items {
 			rr := &ItemReport{Item: item, Status: StatusNotApplicable}
@@ -247,9 +247,9 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 			if !scope.Applies(control, item) {
 				continue
 			}
-			if skipControls[control] || skipItems[item] {
-				rr.Status = StatusSkipped
-				skipped++
+			if excludedControls[control] || excludedItems[item] {
+				rr.Status = StatusExcluded
+				excluded++
 				continue
 			}
 			rr.Status = rollup(rr.Assessments)
@@ -263,11 +263,11 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 		cr.Status = controlStatus(control, whole, applicable)
 		switch {
 		case control.Retired:
-		case skipControls[control], len(applicable) == 0 && skipped > 0:
+		case excludedControls[control], len(applicable) == 0 && excluded > 0:
 			// Left out whole, or in everything it asks for
-			cr.Status = StatusSkipped
+			cr.Status = StatusExcluded
 		}
-		if cr.Status != StatusNotApplicable && cr.Status != StatusSkipped {
+		if cr.Status != StatusNotApplicable && cr.Status != StatusExcluded {
 			statuses = append(statuses, cr.Status)
 			// A partial control can have items that soft
 			// failed, which its status does not say
@@ -307,9 +307,9 @@ func frameworkStatus(controls []string, softFailed, allowNotEvaluated bool) (sta
 	}
 }
 
-// skips resolves the ids of the controls and items to leave out of
+// excludes resolves the ids of the controls and items to leave out of
 // a check. Ids are compared as the matcher compares them.
-func (m *Matcher) skips(ids []string) (controls map[*Control]bool, items map[*Item]bool, err error) {
+func (m *Matcher) excludes(ids []string) (controls map[*Control]bool, items map[*Item]bool, err error) {
 	controls = map[*Control]bool{}
 	items = map[*Item]bool{}
 	for _, id := range ids {
@@ -321,7 +321,7 @@ func (m *Matcher) skips(ids []string) (controls map[*Control]bool, items map[*It
 			items[r.item] = true
 			continue
 		}
-		return nil, nil, fmt.Errorf("%w: %q, asked to be skipped, is not in the framework", ErrUnknownControl, id)
+		return nil, nil, fmt.Errorf("%w: %q, asked to be excluded, is not in the framework", ErrUnknownControl, id)
 	}
 	return controls, items, nil
 }

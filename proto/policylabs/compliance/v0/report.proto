@@ -43,7 +43,7 @@ message Report {
   //   NOT_EVALUATED   nothing asked for was evaluated, and that was
   //                   allowed
   //   NOT_APPLICABLE  the framework asks for nothing in the profile, or
-  //                   all of it was skipped
+  //                   all of it was excluded
   string status = 5;
 
   // complete is set when everything asked for was evaluated. A check
@@ -99,9 +99,9 @@ message Parameters {
   // not fail the check.
   bool allow_not_evaluated = 1;
 
-  // skipped lists the controls and items left out of the check,
+  // excluded lists the controls and items left out of the check,
   // by their id in the framework.
-  repeated string skipped = 2;
+  repeated string excluded = 2;
 
   // aliases are the other identifiers the framework was accepted under
   // when matching assessments to it.
@@ -125,7 +125,7 @@ message Control {
   //   PARTIAL         some passed and nothing evaluated the others
   //   NOT_EVALUATED   nothing evaluated any of it
   //   NOT_APPLICABLE  it is retired, or asks for nothing in the profile
-  //   SKIPPED         it was left out of the check
+  //   EXCLUDED        it was left out of the check
   string status = 3;
 
   // items are the items of the control, all of them and in
@@ -155,7 +155,7 @@ message Item {
   // status of the item: FAIL when any assessment of it failed,
   // otherwise SOFTFAIL when any failed unenforced, otherwise PASS when
   // any passed. NOT_EVALUATED when it has none, NOT_APPLICABLE when the
-  // profile does not ask for it, SKIPPED when it was left out of the
+  // profile does not ask for it, EXCLUDED when it was left out of the
   // check.
   string status = 2;
 
