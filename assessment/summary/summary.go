@@ -21,11 +21,16 @@
 //
 // The labels of a summary are assessments whatever its overall result: a
 // verification that failed still verified the levels it lists.
+//
+// The policy of the assessments is what the verification was done against,
+// and their evidence the inputs the summary lists: a VSA says where they
+// are and their digests, an SVR lists none.
 package summary
 
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -149,10 +154,11 @@ func FromStatement(statement attestation.Statement, opts ...Option) ([]*complian
 		for _, subject := range subjects {
 			assessments = append(assessments, &compliance.Assessment{
 				Assessment: &v0.Assessment{
-					Status: compliance.StatusPass,
-					Policy: &intoto.ResourceDescriptor{Name: read.source()},
-					Source: o.attestation,
-					Time:   read.time(),
+					Status:   compliance.StatusPass,
+					Policy:   read.descriptor(),
+					Evidence: read.inputs,
+					Source:   o.attestation,
+					Time:     read.time(),
 				},
 				Control: compliance.ControlRef{ID: label},
 				Subject: subject,
@@ -167,8 +173,25 @@ type summary struct {
 	// verifier is the id of who verified, and policy the URI of what it
 	// verified against.
 	verifier, policy string
-	date             time.Time
-	listed           []string
+	// policyDigest is the digest of what it verified against, when the
+	// summary says.
+	policyDigest map[string]string
+	// inputs are the attestations the verification read, when the
+	// summary lists them.
+	inputs []*v0.Attestation
+	date   time.Time
+	listed []string
+}
+
+// descriptor describes what the verification was done against: named as
+// the verification is, with its location and digest when the summary says
+// them.
+func (s *summary) descriptor() *intoto.ResourceDescriptor {
+	return &intoto.ResourceDescriptor{
+		Name:   s.source(),
+		Uri:    s.policy,
+		Digest: maps.Clone(s.policyDigest),
+	}
 }
 
 // time returns when the verification was done, nil when the summary does

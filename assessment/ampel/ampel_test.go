@@ -9,6 +9,7 @@ import (
 
 	intoto "github.com/in-toto/attestation/go/v1"
 	papi "github.com/policylabs/policy/api/v1"
+	sapi "github.com/policylabs/signer/api/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -239,6 +240,142 @@ func TestAssessmentDetail(t *testing.T) {
 	require.Empty(t, plain[0].Description)
 	require.Empty(t, plain[0].Messages)
 	require.Empty(t, plain[0].Parts)
+}
+
+// What a policy was evaluated on is the evidence of its assessments, and
+// what it is and where it was read from, its policy.
+func TestEvidenceAndPolicy(t *testing.T) {
+	t.Parallel()
+	provenance := &papi.StatementRef{
+		Type:        "https://slsa.dev/provenance/v1",
+		Attestation: &intoto.ResourceDescriptor{Uri: "file:prov.intoto.json", Digest: map[string]string{"sha256": "aa"}},
+		Identities:  []*sapi.Identity{{Sigstore: &sapi.IdentitySigstore{Issuer: "https://accounts.example.com", Identity: "ci@example.com"}}},
+	}
+	sbom := &papi.StatementRef{
+		Type:        "https://spdx.dev/Document",
+		Attestation: &intoto.ResourceDescriptor{Digest: map[string]string{"sha256": "bb"}},
+	}
+	first := result("first", papi.StatusPASS, ctl("FW", "", "A", ""), ctl("FW", "", "B", ""))
+	first.Policy.Location = &intoto.ResourceDescriptor{Uri: "git+https://github.com/example/policies#first.json"}
+	first.Meta.Origin = &intoto.ResourceDescriptor{Name: "first", Digest: map[string]string{"sha256": "f00d"}}
+	first.EvalResults = []*papi.EvalResult{
+		{Status: papi.StatusPASS, Statements: []*papi.StatementRef{provenance}},
+		// The same attestation read by another tenet is told once
+		{Status: papi.StatusPASS, Statements: []*papi.StatementRef{provenance, sbom}},
+	}
+
+	assessments := FromResult(first)
+	require.Len(t, assessments, 2)
+	for _, e := range assessments {
+		require.True(t, proto.Equal(&intoto.ResourceDescriptor{
+			Name:   "first",
+			Uri:    "git+https://github.com/example/policies#first.json",
+			Digest: map[string]string{"sha256": "f00d"},
+		}, e.GetPolicy()), e.GetPolicy())
+		require.Len(t, e.GetEvidence(), 2)
+		require.True(t, proto.Equal(&v0.Attestation{
+			Attestation:   provenance.GetAttestation(),
+			PredicateType: "https://slsa.dev/provenance/v1",
+			Signers:       []string{"sigstore::https://accounts.example.com::ci@example.com"},
+		}, e.GetEvidence()[0]), e.GetEvidence()[0])
+		require.Equal(t, "https://spdx.dev/Document", e.GetEvidence()[1].GetPredicateType())
+		require.Empty(t, e.GetEvidence()[1].GetSigners())
+		require.False(t, e.GetInconclusive())
+	}
+	require.NotSame(t, provenance.GetAttestation(), assessments[0].GetEvidence()[0].GetAttestation())
+
+	// With no reference, the policy is where its origin says
+	first.Policy.Location = nil
+	first.Meta.Origin.Uri = "file:first.json"
+	require.Equal(t, "file:first.json", FromResult(first)[0].GetPolicy().GetUri())
+
+	// A group and its blocks are evaluated on what their policies were
+	second := result("second", papi.StatusPASS)
+	second.EvalResults = []*papi.EvalResult{{Status: papi.StatusPASS, Statements: []*papi.StatementRef{sbom}}}
+	group := &papi.ResultGroup{
+		Status: papi.StatusPASS,
+		Group:  &papi.PolicyGroupRef{Id: "group", Location: &intoto.ResourceDescriptor{Uri: "file:group.json"}},
+		Meta:   &papi.PolicyGroupMeta{Controls: []*papi.Control{ctl("FW", "", "G", "")}},
+		EvalResults: []*papi.BlockEvalResult{
+			{
+				Id: "block", Status: papi.StatusPASS, Results: []*papi.Result{first},
+				Meta: &papi.PolicyBlockMeta{Controls: []*papi.Control{ctl("FW", "", "K", "")}},
+			},
+			{Id: "other", Status: papi.StatusPASS, Results: []*papi.Result{second}},
+		},
+	}
+	assessments = FromResultGroup(group)
+	require.Equal(t, []string{"FW-G group PASS", "FW-K block PASS", "FW-A first PASS", "FW-B first PASS"}, labels(assessments))
+	require.Equal(t, "file:group.json", assessments[0].GetPolicy().GetUri())
+	require.Len(t, assessments[0].GetEvidence(), 2)
+	require.Empty(t, assessments[1].GetPolicy().GetUri(), "a block is read from nowhere of its own")
+	require.Len(t, assessments[1].GetEvidence(), 2)
+
+	// Nothing is made up when the results say nothing
+	plain := FromResult(result("plain", papi.StatusPASS, ctl("FW", "", "P", "")))
+	require.True(t, proto.Equal(&intoto.ResourceDescriptor{Name: "plain"}, plain[0].GetPolicy()))
+	require.Empty(t, plain[0].GetEvidence())
+}
+
+// A failure for lack of the attestations to evaluate is told from one of
+// what they say.
+func TestInconclusive(t *testing.T) {
+	t.Parallel()
+	missing := &papi.EvalResult{Status: papi.StatusFAIL, Error: &papi.Error{Message: missingAttestations}}
+	failed := &papi.EvalResult{Status: papi.StatusFAIL, Error: &papi.Error{Message: "wrong builder"}}
+	passed := &papi.EvalResult{Status: papi.StatusPASS}
+
+	for _, tc := range []struct {
+		name   string
+		status string
+		tenets []*papi.EvalResult
+		expect bool
+	}{
+		{"missing", papi.StatusFAIL, []*papi.EvalResult{missing}, true},
+		{"missing-and-passed", papi.StatusFAIL, []*papi.EvalResult{passed, missing}, true},
+		{"missing-unenforced", papi.StatusSOFTFAIL, []*papi.EvalResult{missing}, true},
+		// One tenet that did read its attestations and failed settles it
+		{"missing-and-failed", papi.StatusFAIL, []*papi.EvalResult{missing, failed}, false},
+		{"failed", papi.StatusFAIL, []*papi.EvalResult{failed}, false},
+		{"failed-with-no-message", papi.StatusFAIL, []*papi.EvalResult{missing, {Status: papi.StatusFAIL}}, false},
+		{"failed-with-no-tenets", papi.StatusFAIL, nil, false},
+		{"passed", papi.StatusPASS, []*papi.EvalResult{passed}, false},
+		{"skipped", papi.StatusSKIP, []*papi.EvalResult{missing}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := result("p", tc.status, ctl("FW", "", "A", ""))
+			r.EvalResults = tc.tenets
+			e := FromResult(r)[0]
+			require.Equal(t, tc.expect, e.GetInconclusive())
+			require.Equal(t, tc.status, e.GetStatus(), "it counts as it ended all the same")
+		})
+	}
+
+	// A block and a group are inconclusive when all that failed in them is
+	waiting := result("waiting", papi.StatusFAIL)
+	waiting.EvalResults = []*papi.EvalResult{missing}
+	ok := result("ok", papi.StatusPASS)
+	ok.EvalResults = []*papi.EvalResult{passed}
+	wrong := result("wrong", papi.StatusFAIL)
+	wrong.EvalResults = []*papi.EvalResult{failed}
+	group := func(results ...*papi.Result) *papi.ResultGroup {
+		return &papi.ResultGroup{
+			Status: papi.StatusFAIL,
+			Group:  &papi.PolicyGroupRef{Id: "group"},
+			Meta:   &papi.PolicyGroupMeta{Controls: []*papi.Control{ctl("FW", "", "G", "")}},
+			EvalResults: []*papi.BlockEvalResult{{
+				Id: "block", Status: papi.StatusFAIL, Results: results,
+				Meta: &papi.PolicyBlockMeta{Controls: []*papi.Control{ctl("FW", "", "K", "")}},
+			}},
+		}
+	}
+	for _, e := range FromResultGroup(group(waiting, ok)) {
+		require.True(t, e.GetInconclusive(), e.Label())
+	}
+	for _, e := range FromResultGroup(group(waiting, wrong)) {
+		require.False(t, e.GetInconclusive(), e.Label())
+	}
 }
 
 func TestFromResult(t *testing.T) {
