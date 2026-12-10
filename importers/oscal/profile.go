@@ -78,7 +78,7 @@ type Import struct {
 	Data []byte
 
 	// URI is the location the document was fetched from, when it is one
-	// that identifies it: it is recorded in the source of the framework,
+	// that identifies it: it is recorded in the definition of the framework,
 	// which an assessment of the document is then about too.
 	URI string
 
@@ -110,7 +110,7 @@ func IsProfile(data []byte) bool {
 // resolver fetches. The framework is validated.
 //
 // The framework is named after the profile: its id is made from the title
-// of the profile. Its source is the profile, and records the documents it
+// of the profile. Its definition is the profile, and records the documents it
 // imports in turn: their digests and where they were fetched from.
 func ParseProfile(data []byte, resolve Resolver, opts ...Option) (*compliance.Framework, error) {
 	o := &options{}
@@ -121,7 +121,7 @@ func ParseProfile(data []byte, resolve Resolver, opts ...Option) (*compliance.Fr
 	if err != nil {
 		return nil, err
 	}
-	source := &compliance.Source{URI: o.uri, Format: Format, Digest: digestOf(data)}
+	source := &compliance.Definition{URI: o.uri, Format: Format, Digest: digestOf(data)}
 	cat, err := resolveProfile(profile, resolve, source, 0)
 	if err != nil {
 		return nil, err
@@ -158,8 +158,8 @@ func readProfile(data []byte) (*oscal.Profile, error) {
 }
 
 // resolveProfile returns the catalog of the controls a profile selects,
-// and records the documents it imports in its source.
-func resolveProfile(profile *oscal.Profile, resolve Resolver, source *compliance.Source, depth int) (*oscal.Catalog, error) {
+// and records the documents it imports in its definition.
+func resolveProfile(profile *oscal.Profile, resolve Resolver, source *compliance.Definition, depth int) (*oscal.Catalog, error) {
 	if depth > maxImportDepth {
 		return nil, fmt.Errorf("%w: profiles import each other more than %d deep", ErrUnsupportedProfile, maxImportDepth)
 	}
@@ -185,7 +185,7 @@ func resolveProfile(profile *oscal.Profile, resolve Resolver, source *compliance
 		if next == nil {
 			next = resolve
 		}
-		imported := &compliance.Source{URI: fetched.URI, Format: Format, Digest: digestOf(data)}
+		imported := &compliance.Definition{URI: fetched.URI, Format: Format, Digest: digestOf(data)}
 		source.Imports = append(source.Imports, imported)
 
 		var cat *oscal.Catalog

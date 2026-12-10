@@ -32,11 +32,11 @@ func TestParseFile(t *testing.T) {
 	data, err := os.ReadFile(testCatalog)
 	require.NoError(t, err)
 	sum := sha256.Sum256(data)
-	require.Equal(t, &compliance.Source{
+	require.Equal(t, &compliance.Definition{
 		URI:    "https://example.com/test.oscal.json",
 		Format: Format,
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
-	}, fw.Source)
+	}, fw.Definition)
 
 	// A nested group is a group of its own, and the controls outside
 	// any group get one
@@ -168,7 +168,7 @@ func TestOSCALVersions(t *testing.T) {
 
 			fw, err := Parse(changed)
 			require.NoError(t, err)
-			fw.Source.Digest = expect.Source.Digest
+			fw.Definition.Digest = expect.Definition.Digest
 			require.Equal(t, expect, fw)
 		})
 	}

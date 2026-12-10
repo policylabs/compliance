@@ -46,7 +46,7 @@ func TestParseDir(t *testing.T) {
 	require.NotNil(t, req)
 	require.Equal(t, "TEST-BR-01", ctl.ID)
 
-	require.Equal(t, &compliance.Source{Format: Format}, fw.Source, "several documents, no digest")
+	require.Equal(t, &compliance.Definition{Format: Format}, fw.Definition, "several documents, no digest")
 	require.Equal(t, [][]string{{"maturity-1", "maturity-2"}}, fw.Levels)
 
 	// ParseFile reads a directory too
@@ -95,7 +95,7 @@ func TestParseParts(t *testing.T) {
 		expect, err := Parse(whole)
 		require.NoError(t, err)
 		require.Equal(t, expect, fw)
-		require.NotEmpty(t, fw.Source.Digest)
+		require.NotEmpty(t, fw.Definition.Digest)
 	})
 
 	t.Run("metadata-repeated", func(t *testing.T) {

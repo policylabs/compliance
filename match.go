@@ -93,7 +93,7 @@ func NewMatcher(fw *Framework, aliases ...string) *Matcher {
 		controls:     map[string]*Control{},
 		requirements: map[string]requirementOf{},
 	}
-	for _, uri := range fw.Source.URIs() {
+	for _, uri := range fw.Definition.URIs() {
 		m.definitions[uri] = true
 	}
 	for _, alias := range append(aliases, fw.ID) {

@@ -85,10 +85,10 @@ func TestParseFile(t *testing.T) {
 	data, err := os.ReadFile(testCatalog)
 	require.NoError(t, err)
 	sum := sha256.Sum256(data)
-	require.Equal(t, &compliance.Source{
+	require.Equal(t, &compliance.Definition{
 		Format: Format,
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
-	}, fw.Source)
+	}, fw.Definition)
 }
 
 func TestParseOptions(t *testing.T) {
@@ -99,7 +99,7 @@ func TestParseOptions(t *testing.T) {
 		WithLevels([]string{"maturity-1", "maturity-2"}),
 	)
 	require.NoError(t, err)
-	require.Equal(t, "https://example.com/test.gemara.yaml", fw.Source.URI)
+	require.Equal(t, "https://example.com/test.gemara.yaml", fw.Definition.URI)
 	require.Equal(t, [][]string{{"maturity-1", "maturity-2"}}, fw.Levels)
 
 	// The levels make the scope of the second contain the first
@@ -128,8 +128,8 @@ func TestParseJSON(t *testing.T) {
 	require.NoError(t, err)
 
 	// Only the digests differ: they are of two documents
-	require.NotEqual(t, fromYAML.Source.Digest, fromJSON.Source.Digest)
-	fromJSON.Source.Digest = fromYAML.Source.Digest
+	require.NotEqual(t, fromYAML.Definition.Digest, fromJSON.Definition.Digest)
+	fromJSON.Definition.Digest = fromYAML.Definition.Digest
 	require.Equal(t, fromYAML, fromJSON)
 }
 
@@ -143,7 +143,7 @@ func TestFromCatalog(t *testing.T) {
 	fw, err := FromCatalog(catalog)
 	require.NoError(t, err)
 	require.Len(t, fw.Controls, 2)
-	require.Equal(t, &compliance.Source{Format: Format}, fw.Source, "no document, no digest")
+	require.Equal(t, &compliance.Definition{Format: Format}, fw.Definition, "no document, no digest")
 }
 
 func TestParseErrors(t *testing.T) {

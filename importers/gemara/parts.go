@@ -70,7 +70,7 @@ func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 // another catalog is an error.
 //
 // A single part is read as Parse does. A framework read from several has
-// no digest in its source: there is no one document to take it of.
+// no digest in its definition: there is no one document to take it of.
 func ParseParts(parts [][]byte, opts ...Option) (*compliance.Framework, error) {
 	filled := make([][]byte, 0, len(parts))
 	for _, part := range parts {

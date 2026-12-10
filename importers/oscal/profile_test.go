@@ -84,16 +84,16 @@ func TestParseProfile(t *testing.T) {
 	// Its source is the profile, with the catalog it imports
 	sum := sha256.Sum256(data)
 	imported := sha256.Sum256(docs["catalog.json"])
-	require.Equal(t, &compliance.Source{
+	require.Equal(t, &compliance.Definition{
 		URI:    "https://example.com/profile.json",
 		Format: Format,
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
-		Imports: []*compliance.Source{{
+		Imports: []*compliance.Definition{{
 			URI:    "https://example.com/catalog.json",
 			Format: Format,
 			Digest: map[string]string{"sha256": hex.EncodeToString(imported[:])},
 		}},
-	}, fw.Source)
+	}, fw.Definition)
 
 	// Including it all gives the framework of the catalog
 	catalog, err := ParseFile(testCatalog)
@@ -248,9 +248,9 @@ func TestProfileOfProfile(t *testing.T) {
 	}, shape(fw))
 
 	// The source records the profile imported, and what it imports
-	require.Equal(t, []string{"https://example.com/base.json", "https://example.com/catalog.json"}, fw.Source.URIs())
-	require.Len(t, fw.Source.Imports, 1)
-	require.Len(t, fw.Source.Imports[0].Imports, 1)
+	require.Equal(t, []string{"https://example.com/base.json", "https://example.com/catalog.json"}, fw.Definition.URIs())
+	require.Len(t, fw.Definition.Imports, 1)
+	require.Len(t, fw.Definition.Imports[0].Imports, 1)
 
 	// What the base left out cannot be selected
 	fw, err = ParseProfile(profileOf(
@@ -273,9 +273,9 @@ func TestProfileOfProfile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
 	// An import fetched from nowhere that identifies it has no URI
-	require.Empty(t, fw.Source.Imports[0].URI)
-	require.NotEmpty(t, fw.Source.Imports[0].Digest)
-	require.Equal(t, []string{"https://example.com/catalog.json"}, fw.Source.URIs())
+	require.Empty(t, fw.Definition.Imports[0].URI)
+	require.NotEmpty(t, fw.Definition.Imports[0].Digest)
+	require.Equal(t, []string{"https://example.com/catalog.json"}, fw.Definition.URIs())
 
 	// Profiles that import each other end
 	docs["loop.json"] = profileOf(`{"href": "loop.json", "include-all": {}}`)
