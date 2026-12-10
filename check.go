@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	v0 "github.com/policylabs/compliance/api/v0"
 )
 
 // ErrUnknownControl is the error of naming a control or an item the
@@ -95,6 +97,11 @@ type Report struct {
 	// being complete: the subject was not shown to meet the framework,
 	// only not to fail what was evaluated of it.
 	Complete bool
+
+	// Parameters are the choices the check was done with, as a report
+	// attests them: two reports of the same framework on the same subject
+	// may differ only for these.
+	Parameters *v0.Parameters
 
 	// Controls are the controls of the framework, all of them and in
 	// its order, with what the assessments say of each.
@@ -198,6 +205,11 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 		Framework: fw,
 		Profile:   opts.Profile,
 		Subject:   opts.Subject,
+		Parameters: &v0.Parameters{
+			AllowNotEvaluated: opts.AllowNotEvaluated,
+			Excluded:          slices.Clone(opts.Exclude),
+			Aliases:           slices.Clone(opts.Aliases),
+		},
 	}
 
 	// Sort the assessments into the places of the framework they are about
