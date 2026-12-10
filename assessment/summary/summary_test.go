@@ -13,9 +13,11 @@ import (
 	"github.com/policylabs/attestation"
 	sapi "github.com/policylabs/signer/api/v1"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/policylabs/compliance"
+	v0 "github.com/policylabs/compliance/api/v0"
 )
 
 // A VSA and an SVR as AMPEL writes them.
@@ -111,9 +113,9 @@ func statementOf(pt attestation.PredicateType, parsed any, data string) *fakeSta
 	}
 }
 
-func labels(evidence []*compliance.Evidence) []string {
-	ret := make([]string, 0, len(evidence))
-	for _, e := range evidence {
+func labels(assessments []*compliance.Assessment) []string {
+	ret := make([]string, 0, len(assessments))
+	for _, e := range assessments {
 		ret = append(ret, e.Label())
 	}
 	return ret
@@ -131,38 +133,40 @@ func TestFromVSA(t *testing.T) {
 	}
 	for name, statement := range map[string]*fakeStatement{
 		// As the collector parses it, and from its JSON. The levels
-		// of a verification that failed are evidence all the same, and
+		// of a verification that failed are assessments all the same, and
 		// those of the dependencies never are
 		"parsed": statementOf(PredicateTypeVSA, parsed, ""),
 		"data":   statementOf(PredicateTypeVSA, nil, vsaJSON),
 		"a-map":  statementOf(PredicateTypeVSA, map[string]any{}, vsaJSON),
 	} {
-		evidence, err := FromStatement(statement)
+		assessments, err := FromStatement(statement)
 		require.NoError(t, err, name)
-		require.Equal(t, []string{"OSPS_AC_03", "SLSA_BUILD_LEVEL_3"}, labels(evidence), name)
-		for _, e := range evidence {
-			require.Equal(t, compliance.StatusPass, e.Status, name)
-			require.Equal(t, source, e.Source, name)
-			require.Equal(t, verified, e.Date.UTC(), name)
+		require.Equal(t, []string{"OSPS_AC_03", "SLSA_BUILD_LEVEL_3"}, labels(assessments), name)
+		for _, e := range assessments {
+			require.Equal(t, compliance.StatusPass, e.GetStatus(), name)
+			require.Equal(t, source, e.GetPolicy().GetName(), name)
+			require.Equal(t, verified, e.GetTime().AsTime(), name)
 			require.Equal(t, &compliance.Subject{Name: "app", Digest: map[string]string{"sha256": "aaa"}}, e.Subject, name)
 			require.Equal(t, compliance.FrameworkRef{}, e.Framework, name)
-			require.Equal(t, &compliance.Attestation{
+			require.True(t, proto.Equal(&v0.Attestation{
+				Attestation: &intoto.ResourceDescriptor{
+					Uri:    "file:summary.intoto.json",
+					Digest: map[string]string{"sha256": "cafe"},
+				},
 				PredicateType: string(PredicateTypeVSA),
-				URI:           "file:summary.intoto.json",
-				Digest:        map[string]string{"sha256": "cafe"},
-			}, e.Attestation, name)
+			}, e.Source), name)
 		}
 	}
 }
 
 func TestFromSVR(t *testing.T) {
 	t.Parallel()
-	evidence, err := FromStatement(statementOf(PredicateTypeSVR, nil, svrJSON))
+	assessments, err := FromStatement(statementOf(PredicateTypeSVR, nil, svrJSON))
 	require.NoError(t, err)
-	require.Equal(t, []string{"OSPS_AC_03", "OSPS_BR_01"}, labels(evidence))
-	require.Equal(t, source, evidence[0].Source)
-	require.Equal(t, verified, evidence[0].Date.UTC())
-	require.Equal(t, string(PredicateTypeSVR), evidence[0].Attestation.PredicateType)
+	require.Equal(t, []string{"OSPS_AC_03", "OSPS_BR_01"}, labels(assessments))
+	require.Equal(t, source, assessments[0].GetPolicy().GetName())
+	require.Equal(t, verified, assessments[0].GetTime().AsTime())
+	require.Equal(t, string(PredicateTypeSVR), assessments[0].Source.GetPredicateType())
 
 	// Parsed, its policy is opaque: the verifier is the source
 	parsed := &svr.SimpleVerificationResult{
@@ -170,60 +174,60 @@ func TestFromSVR(t *testing.T) {
 		TimeCreated: timestamppb.New(verified),
 		Properties:  []string{"OSPS_AC_03"},
 	}
-	evidence, err = FromStatement(statementOf(PredicateTypeSVR, parsed, ""))
+	assessments, err = FromStatement(statementOf(PredicateTypeSVR, parsed, ""))
 	require.NoError(t, err)
-	require.Equal(t, []string{"OSPS_AC_03"}, labels(evidence))
-	require.Equal(t, "https://carabiner.dev/ampel@v1", evidence[0].Source)
-	require.Equal(t, verified, evidence[0].Date.UTC())
+	require.Equal(t, []string{"OSPS_AC_03"}, labels(assessments))
+	require.Equal(t, "https://carabiner.dev/ampel@v1", assessments[0].GetPolicy().GetName())
+	require.Equal(t, verified, assessments[0].GetTime().AsTime())
 }
 
-// Evidence is of each subject of the statement.
+// There is an assessment of each subject of the statement.
 func TestSubjects(t *testing.T) {
 	t.Parallel()
 	statement := statementOf(PredicateTypeSVR, nil, svrJSON)
 	statement.subjects = append(statement.subjects,
 		&intoto.ResourceDescriptor{Name: "lib", Digest: map[string]string{"sha256": "bbb"}},
 	)
-	evidence, err := FromStatement(statement)
+	assessments, err := FromStatement(statement)
 	require.NoError(t, err)
-	require.Len(t, evidence, 4)
+	require.Len(t, assessments, 4)
 	require.Equal(t, []string{"app", "lib", "app", "lib"}, []string{
-		evidence[0].Subject.Name, evidence[1].Subject.Name, evidence[2].Subject.Name, evidence[3].Subject.Name,
+		assessments[0].Subject.Name, assessments[1].Subject.Name, assessments[2].Subject.Name, assessments[3].Subject.Name,
 	})
 
 	statement.subjects = nil
-	evidence, err = FromStatement(statement)
+	assessments, err = FromStatement(statement)
 	require.NoError(t, err)
-	require.Len(t, evidence, 2)
-	require.Nil(t, evidence[0].Subject)
+	require.Len(t, assessments, 2)
+	require.Nil(t, assessments[0].Subject)
 }
 
 func TestAttestation(t *testing.T) {
 	t.Parallel()
 	statement := statementOf(PredicateTypeVSA, nil, vsaJSON)
 	statement.verification = signed()
-	evidence, err := FromStatement(statement)
+	assessments, err := FromStatement(statement)
 	require.NoError(t, err)
-	require.True(t, evidence[0].Attestation.Verified)
-	require.Equal(t, []string{"sigstore::https://accounts.example.com::ci@example.com"}, evidence[0].Attestation.Signers)
-	require.Same(t, evidence[0].Attestation, evidence[1].Attestation)
+	require.True(t, assessments[0].Verified())
+	require.Equal(t, []string{"sigstore::https://accounts.example.com::ci@example.com"}, assessments[0].Source.GetSigners())
+	require.Same(t, assessments[0].Source, assessments[1].Source)
 
 	// The envelope says when the statement knows nothing
-	evidence, err = FromEnvelope(&fakeEnvelope{
+	assessments, err = FromEnvelope(&fakeEnvelope{
 		statement: statementOf(PredicateTypeVSA, nil, vsaJSON), verification: signed(),
 	})
 	require.NoError(t, err)
-	require.True(t, evidence[0].Attestation.Verified)
-	require.Len(t, evidence[0].Attestation.Signers, 1)
+	require.True(t, assessments[0].Verified())
+	require.Len(t, assessments[0].Source.GetSigners(), 1)
 
 	// And the caller has the last word
-	mine := &compliance.Attestation{URI: "https://example.com/vsa.json"}
-	evidence, err = FromEnvelope(
+	mine := &v0.Attestation{Attestation: &intoto.ResourceDescriptor{Uri: "https://example.com/vsa.json"}}
+	assessments, err = FromEnvelope(
 		&fakeEnvelope{statement: statementOf(PredicateTypeVSA, nil, vsaJSON), verification: signed()},
 		WithAttestation(mine),
 	)
 	require.NoError(t, err)
-	require.Same(t, mine, evidence[0].Attestation)
+	require.Same(t, mine, assessments[0].Source)
 }
 
 func TestErrors(t *testing.T) {
@@ -247,10 +251,10 @@ func TestErrors(t *testing.T) {
 	_, err = FromEnvelope(&fakeEnvelope{})
 	require.ErrorIs(t, err, ErrNotSummary)
 
-	// A summary that lists nothing is one with no evidence
-	evidence, err := FromStatement(statementOf(PredicateTypeVSA, nil, `{"verificationResult": "FAILED"}`))
+	// A summary that lists nothing is one with no assessments
+	assessments, err := FromStatement(statementOf(PredicateTypeVSA, nil, `{"verificationResult": "FAILED"}`))
 	require.NoError(t, err)
-	require.Empty(t, evidence)
+	require.Empty(t, assessments)
 }
 
 func TestIsSummary(t *testing.T) {
@@ -273,10 +277,10 @@ func TestCheck(t *testing.T) {
 			{ID: "OSPS-BR-01", Requirements: []*compliance.Requirement{{ID: "OSPS-BR-01.01"}}},
 		},
 	}
-	evidence, err := FromStatement(statementOf(PredicateTypeVSA, nil, vsaJSON))
+	assessments, err := FromStatement(statementOf(PredicateTypeVSA, nil, vsaJSON))
 	require.NoError(t, err)
 
-	report, err := compliance.Check(fw, evidence, &compliance.Options{
+	report, err := compliance.Check(fw, assessments, &compliance.Options{
 		Subject: &compliance.Subject{Digest: map[string]string{"sha256": "aaa"}},
 	})
 	require.NoError(t, err)
@@ -288,7 +292,7 @@ func TestCheck(t *testing.T) {
 
 	more, err := FromStatement(statementOf(PredicateTypeSVR, nil, svrJSON))
 	require.NoError(t, err)
-	report, err = compliance.Check(fw, append(evidence, more...), nil)
+	report, err = compliance.Check(fw, append(assessments, more...), nil)
 	require.NoError(t, err)
 	require.Equal(t, compliance.StatusPass, report.Status)
 	require.Len(t, report.Superseded, 1, "the two summaries are of the same verification")

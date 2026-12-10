@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
+	intoto "github.com/in-toto/attestation/go/v1"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	v0 "github.com/policylabs/compliance/api/v0"
 )
 
 // checkFramework has two levels and a control for each case:
@@ -33,14 +37,18 @@ func checkFramework() *Framework {
 	}
 }
 
-// ev returns evidence from a source about a control of FW, written as
+// verdict returns the verdict of a policy.
+func verdict(policy, status string) *v0.Assessment {
+	return &v0.Assessment{Status: status, Policy: &intoto.ResourceDescriptor{Name: policy}}
+}
+
+// ev returns an assessment of a policy about a control of FW, written as
 // "01" or "01.02".
-func ev(source, control, status string) *Evidence {
-	e := &Evidence{
-		Framework: FrameworkRef{ID: "FW"},
-		Control:   ControlRef{Class: "A", ID: control},
-		Status:    status,
-		Source:    source,
+func ev(source, control, status string) *Assessment {
+	e := &Assessment{
+		Assessment: verdict(source, status),
+		Framework:  FrameworkRef{ID: "FW"},
+		Control:    ControlRef{Class: "A", ID: control},
 	}
 	if len(control) > 2 {
 		e.Control.ID, e.Control.Item = control[:2], control[3:]
@@ -67,15 +75,15 @@ func statuses(report *Report) map[string]string {
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name     string
-		profile  string
-		evidence []*Evidence
-		status   string
-		expect   map[string]string
+		name        string
+		profile     string
+		assessments []*Assessment
+		status      string
+		expect      map[string]string
 	}{
 		{
 			"everything-passed", "",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01.01", StatusPass), ev("p2", "01.02", StatusPass),
 				ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass),
 			},
@@ -88,7 +96,7 @@ func TestCheck(t *testing.T) {
 			},
 		},
 		{
-			"no-evidence", "", nil, StatusFail,
+			"no-assessments", "", nil, StatusFail,
 			map[string]string{
 				"FW-A-01": StatusNotEvaluated, "FW-A-01.01": StatusNotEvaluated, "FW-A-01.02": StatusNotEvaluated,
 				"FW-A-02": StatusNotEvaluated, "FW-A-02.01": StatusNotEvaluated,
@@ -98,8 +106,8 @@ func TestCheck(t *testing.T) {
 		},
 		{
 			// Nothing failed, but not everything was evaluated
-			"missing-evidence-fails", "",
-			[]*Evidence{ev("p1", "01.01", StatusPass), ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass)},
+			"missing-assessments-fails", "",
+			[]*Assessment{ev("p1", "01.01", StatusPass), ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass)},
 			StatusFail,
 			map[string]string{
 				"FW-A-01": StatusPartial, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusNotEvaluated,
@@ -109,9 +117,9 @@ func TestCheck(t *testing.T) {
 			},
 		},
 		{
-			// The same evidence is all the first level asks for
+			// The same assessment is all the first level asks for
 			"profile", "l1",
-			[]*Evidence{ev("p1", "01.01", StatusPass), ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass)},
+			[]*Assessment{ev("p1", "01.01", StatusPass), ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass)},
 			StatusPass,
 			map[string]string{
 				"FW-A-01": StatusPass, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusNotApplicable,
@@ -123,7 +131,7 @@ func TestCheck(t *testing.T) {
 		{
 			// A failure outside of the profile does not count
 			"failure-not-asked-for", "l1",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01.01", StatusPass), ev("p2", "01.02", StatusFail),
 				ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass),
 				ev("p5", "04.01", StatusFail),
@@ -139,7 +147,7 @@ func TestCheck(t *testing.T) {
 		{
 			// The level above includes the one below
 			"level-includes-the-ones-below", "l2",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01.01", StatusFail), ev("p2", "01.02", StatusPass),
 				ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass),
 			},
@@ -153,7 +161,7 @@ func TestCheck(t *testing.T) {
 		},
 		{
 			"any-fail-fails-softfail-beats-pass", "",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01.01", StatusPass), ev("p1b", "01.01", StatusFail), ev("p1c", "01.01", StatusSoftFail),
 				ev("p2", "01.02", StatusPass), ev("p2b", "01.02", StatusSoftFail),
 				ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass),
@@ -168,7 +176,7 @@ func TestCheck(t *testing.T) {
 		},
 		{
 			"softfail", "",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01.01", StatusPass), ev("p2", "01.02", StatusSoftFail),
 				ev("p3", "02.01", StatusPass), ev("p4", "03", StatusSoftFail),
 			},
@@ -181,10 +189,10 @@ func TestCheck(t *testing.T) {
 			},
 		},
 		{
-			// Evidence about a control counts for the requirements
+			// An assessment of a control counts for the requirements
 			// with none of their own
 			"control-as-a-whole", "",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01", StatusPass), ev("p2", "01.02", StatusSoftFail),
 				ev("p3", "02", StatusPass), ev("p4", "03", StatusPass),
 			},
@@ -200,7 +208,7 @@ func TestCheck(t *testing.T) {
 			// A failure of the control fails it whatever its
 			// requirements say
 			"control-as-a-whole-failed", "",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p0", "01", StatusFail), ev("p1", "01.01", StatusPass), ev("p2", "01.02", StatusPass),
 				ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass),
 			},
@@ -215,7 +223,7 @@ func TestCheck(t *testing.T) {
 		{
 			// A skipped evaluation says nothing
 			"skipped-evaluations", "",
-			[]*Evidence{
+			[]*Assessment{
 				ev("p1", "01.01", StatusSkip), ev("p1b", "01.01", StatusPass),
 				ev("p2", "01.02", StatusSkip),
 				ev("p3", "02", StatusSkip), ev("p4", "03", StatusSkip),
@@ -231,7 +239,7 @@ func TestCheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			report, err := Check(checkFramework(), tc.evidence, &Options{Profile: tc.profile})
+			report, err := Check(checkFramework(), tc.assessments, &Options{Profile: tc.profile})
 			require.NoError(t, err)
 			require.Equal(t, tc.status, report.Status)
 			require.Equal(t, tc.expect, statuses(report))
@@ -241,11 +249,11 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-// Of what a source says of the same thing, the latest stands.
+// Of what a policy says of the same thing, the latest stands.
 func TestCheckLatestWins(t *testing.T) {
 	t.Parallel()
-	at := func(e *Evidence, day int) *Evidence {
-		e.Date = time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC)
+	at := func(e *Assessment, day int) *Assessment {
+		e.Time = timestamppb.New(time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC))
 		return e
 	}
 	old := at(ev("p", "02.01", StatusFail), 1)
@@ -254,7 +262,7 @@ func TestCheckLatestWins(t *testing.T) {
 	other := at(ev("q", "02.01", StatusPass), 1)
 	elsewhere := at(ev("p", "03", StatusFail), 1)
 
-	for name, order := range map[string][]*Evidence{
+	for name, order := range map[string][]*Assessment{
 		"oldest-first": {old, between, latest, other, elsewhere},
 		"latest-first": {latest, other, elsewhere, between, old},
 	} {
@@ -262,25 +270,25 @@ func TestCheckLatestWins(t *testing.T) {
 		require.NoError(t, err, name)
 		got := statuses(report)
 		require.Equal(t, StatusPass, got["FW-A-02.01"], name)
-		require.Equal(t, StatusFail, got["FW-A-03"], "the same source about another control stands on its own")
-		require.ElementsMatch(t, []*Evidence{old, between}, report.Superseded, name)
-		require.ElementsMatch(t, []*Evidence{latest, other}, report.Controls[1].Requirements[0].Evidence, name)
+		require.Equal(t, StatusFail, got["FW-A-03"], "the same policy about another control stands on its own")
+		require.ElementsMatch(t, []*Assessment{old, between}, report.Superseded, name)
+		require.ElementsMatch(t, []*Assessment{latest, other}, report.Controls[1].Requirements[0].Assessments, name)
 	}
 
-	// Evidence that says no date is taken in the order given, and
-	// evidence that says no source replaces nothing
+	// An assessment that says no date is taken in the order given, and
+	// one that says no source replaces nothing
 	first, second := ev("p", "03", StatusFail), ev("p", "03", StatusPass)
 	anon1, anon2 := ev("", "03", StatusPass), ev("", "03", StatusPass)
-	report, err := Check(checkFramework(), []*Evidence{first, second, anon1, anon2}, &Options{})
+	report, err := Check(checkFramework(), []*Assessment{first, second, anon1, anon2}, &Options{})
 	require.NoError(t, err)
 	require.Equal(t, StatusPass, statuses(report)["FW-A-03"])
-	require.Equal(t, []*Evidence{first}, report.Superseded)
-	require.Len(t, report.Controls[2].Evidence, 3)
+	require.Equal(t, []*Assessment{first}, report.Superseded)
+	require.Len(t, report.Controls[2].Assessments, 3)
 }
 
 func TestCheckSubject(t *testing.T) {
 	t.Parallel()
-	on := func(e *Evidence, digest map[string]string) *Evidence {
+	on := func(e *Assessment, digest map[string]string) *Assessment {
 		if digest != nil {
 			e.Subject = &Subject{Digest: digest}
 		}
@@ -291,16 +299,16 @@ func TestCheckSubject(t *testing.T) {
 	unrelated := on(ev("r", "03", StatusFail), map[string]string{"sha512": "aaa"})
 	conflicting := on(ev("s", "03", StatusFail), map[string]string{"sha256": "aaa", "sha1": "999"})
 	unsaid := on(ev("t", "03", StatusFail), nil)
-	all := []*Evidence{mine, another, unrelated, conflicting, unsaid}
+	all := []*Assessment{mine, another, unrelated, conflicting, unsaid}
 
 	subject := &Subject{Name: "app", Digest: map[string]string{"sha256": "aaa", "sha1": "111"}}
 	report, err := Check(checkFramework(), all, &Options{Subject: subject})
 	require.NoError(t, err)
 	require.Same(t, subject, report.Subject)
 	require.Equal(t, StatusPass, statuses(report)["FW-A-03"])
-	require.Equal(t, []*Evidence{another, unrelated, conflicting, unsaid}, report.OtherSubjects)
+	require.Equal(t, []*Assessment{another, unrelated, conflicting, unsaid}, report.OtherSubjects)
 
-	// With no subject asked, all the evidence is of the one checked
+	// With no subject asked, all the assessments are of the one checked
 	report, err = Check(checkFramework(), all, &Options{})
 	require.NoError(t, err)
 	require.Equal(t, StatusFail, statuses(report)["FW-A-03"])
@@ -310,24 +318,24 @@ func TestCheckSubject(t *testing.T) {
 func TestCheckUnmatchedAndAliases(t *testing.T) {
 	t.Parallel()
 	unknown := ev("p", "99", StatusFail)
-	foreign := &Evidence{
-		Framework: FrameworkRef{ID: "OTHER"}, Control: ControlRef{ID: "X"}, Status: StatusFail, Source: "q",
+	foreign := &Assessment{
+		Assessment: verdict("q", StatusFail), Framework: FrameworkRef{ID: "OTHER"}, Control: ControlRef{ID: "X"},
 	}
 	// Names the framework by an id of its author and the control by its
 	// short form
-	aliased := &Evidence{
-		Framework: FrameworkRef{ID: "mine"}, Control: ControlRef{ID: "FW-A-03"}, Status: StatusPass, Source: "r",
+	aliased := &Assessment{
+		Assessment: verdict("r", StatusPass), Framework: FrameworkRef{ID: "mine"}, Control: ControlRef{ID: "FW-A-03"},
 	}
-	all := []*Evidence{unknown, nil, foreign, aliased}
+	all := []*Assessment{unknown, nil, foreign, aliased}
 
 	report, err := Check(checkFramework(), all, &Options{})
 	require.NoError(t, err)
-	require.Equal(t, []*Evidence{unknown, foreign, aliased}, report.Unmatched)
+	require.Equal(t, []*Assessment{unknown, foreign, aliased}, report.Unmatched)
 	require.Equal(t, StatusNotEvaluated, statuses(report)["FW-A-03"])
 
 	report, err = Check(checkFramework(), all, &Options{Aliases: []string{"mine"}})
 	require.NoError(t, err)
-	require.Equal(t, []*Evidence{unknown, foreign}, report.Unmatched)
+	require.Equal(t, []*Assessment{unknown, foreign}, report.Unmatched)
 	require.Equal(t, StatusPass, statuses(report)["FW-A-03"])
 }
 
@@ -343,7 +351,7 @@ func TestCheckNothingAsked(t *testing.T) {
 	require.Equal(t, StatusNotApplicable, report.Status)
 	require.Equal(t, StatusNotApplicable, report.Controls[0].Status)
 
-	report, err = Check(&Framework{}, []*Evidence{ev("p", "03", StatusPass)}, &Options{})
+	report, err = Check(&Framework{}, []*Assessment{ev("p", "03", StatusPass)}, &Options{})
 	require.NoError(t, err)
 	require.Equal(t, StatusNotApplicable, report.Status)
 	require.Len(t, report.Unmatched, 1)
@@ -354,36 +362,36 @@ func TestCheckNothingAsked(t *testing.T) {
 func TestCheckAllowNotEvaluated(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name     string
-		evidence []*Evidence
+		name        string
+		assessments []*Assessment
 		// The status failing on them, and allowing them
 		strict, allowed string
 		complete        bool
 	}{
 		{
 			"everything-evaluated",
-			[]*Evidence{ev("a", "01", StatusPass), ev("b", "02", StatusPass), ev("c", "03", StatusPass)},
+			[]*Assessment{ev("a", "01", StatusPass), ev("b", "02", StatusPass), ev("c", "03", StatusPass)},
 			StatusPass, StatusPass, true,
 		},
 		{
 			"some-not-evaluated",
-			[]*Evidence{ev("a", "01.01", StatusPass)},
+			[]*Assessment{ev("a", "01.01", StatusPass)},
 			StatusFail, StatusPass, false,
 		},
 		{
 			"some-not-evaluated-softfail",
-			[]*Evidence{ev("a", "01.01", StatusSoftFail), ev("c", "03", StatusPass)},
+			[]*Assessment{ev("a", "01.01", StatusSoftFail), ev("c", "03", StatusPass)},
 			StatusFail, StatusSoftFail, false,
 		},
 		{
 			// A failure fails either way
 			"a-failure",
-			[]*Evidence{ev("a", "01.01", StatusFail)},
+			[]*Assessment{ev("a", "01.01", StatusFail)},
 			StatusFail, StatusFail, false,
 		},
 		{
 			"a-failure-everything-evaluated",
-			[]*Evidence{ev("a", "01", StatusPass), ev("b", "02", StatusFail), ev("c", "03", StatusPass)},
+			[]*Assessment{ev("a", "01", StatusPass), ev("b", "02", StatusFail), ev("c", "03", StatusPass)},
 			StatusFail, StatusFail, true,
 		},
 		{
@@ -394,12 +402,12 @@ func TestCheckAllowNotEvaluated(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			report, err := Check(checkFramework(), tc.evidence, &Options{})
+			report, err := Check(checkFramework(), tc.assessments, &Options{})
 			require.NoError(t, err)
 			require.Equal(t, tc.strict, report.Status)
 			require.Equal(t, tc.complete, report.Complete)
 
-			allowing, err := Check(checkFramework(), tc.evidence, &Options{AllowNotEvaluated: true})
+			allowing, err := Check(checkFramework(), tc.assessments, &Options{AllowNotEvaluated: true})
 			require.NoError(t, err)
 			require.Equal(t, tc.allowed, allowing.Status)
 			require.Equal(t, tc.complete, allowing.Complete)
@@ -413,14 +421,14 @@ func TestCheckAllowNotEvaluated(t *testing.T) {
 // Controls and requirements can be left out of a check.
 func TestCheckSkip(t *testing.T) {
 	t.Parallel()
-	evidence := []*Evidence{
+	assessments := []*Assessment{
 		ev("a", "01.01", StatusPass), ev("b", "01.02", StatusFail),
 		ev("c", "02", StatusFail),
 	}
 
 	// Without skipping: a failed requirement, a failed control and one
 	// that was not evaluated
-	report, err := Check(checkFramework(), evidence, &Options{})
+	report, err := Check(checkFramework(), assessments, &Options{})
 	require.NoError(t, err)
 	require.Equal(t, StatusFail, report.Status)
 
@@ -442,7 +450,7 @@ func TestCheckSkip(t *testing.T) {
 			},
 		},
 		{
-			// Ids are compared as evidence is matched
+			// Ids are compared as an assessment is matched
 			"what-fails-and-what-is-missing",
 			[]string{"fw_a_01.02", "FW-A-02", "fw-a-03"},
 			StatusPass, true,
@@ -477,7 +485,7 @@ func TestCheckSkip(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			report, err := Check(checkFramework(), evidence, &Options{Skip: tc.skip})
+			report, err := Check(checkFramework(), assessments, &Options{Skip: tc.skip})
 			require.NoError(t, err)
 			require.Equal(t, tc.status, report.Status)
 			require.Equal(t, tc.complete, report.Complete)
@@ -488,17 +496,17 @@ func TestCheckSkip(t *testing.T) {
 		})
 	}
 
-	// The evidence of what is skipped is still reported
-	report, err = Check(checkFramework(), evidence, &Options{Skip: []string{"FW-A-02"}})
+	// The assessments of what is skipped are still reported
+	report, err = Check(checkFramework(), assessments, &Options{Skip: []string{"FW-A-02"}})
 	require.NoError(t, err)
-	require.Len(t, report.Controls[1].Evidence, 1)
+	require.Len(t, report.Controls[1].Assessments, 1)
 
 	// Outside of the profile, a skipped requirement is not asked for
-	report, err = Check(checkFramework(), evidence, &Options{Profile: "l1", Skip: []string{"FW-A-01.02"}})
+	report, err = Check(checkFramework(), assessments, &Options{Profile: "l1", Skip: []string{"FW-A-01.02"}})
 	require.NoError(t, err)
 	require.Equal(t, StatusNotApplicable, statuses(report)["FW-A-01.02"])
 
-	_, err = Check(checkFramework(), evidence, &Options{Skip: []string{"FW-A-02", "FW-A-99"}})
+	_, err = Check(checkFramework(), assessments, &Options{Skip: []string{"FW-A-02", "FW-A-99"}})
 	require.ErrorIs(t, err, ErrUnknownControl)
 	require.ErrorContains(t, err, "FW-A-99")
 }

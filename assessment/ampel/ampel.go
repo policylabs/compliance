@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package ampel reads the evidence in AMPEL evaluation results: what each
+// Package ampel reads the assessments in AMPEL evaluation results: what each
 // policy, group and block that is bound to framework controls says of
 // them.
 package ampel
 
 import (
 	"slices"
-	"time"
 
 	intoto "github.com/in-toto/attestation/go/v1"
 	papi "github.com/policylabs/policy/api/v1"
@@ -16,19 +15,20 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/policylabs/compliance"
+	v0 "github.com/policylabs/compliance/api/v0"
 )
 
 type options struct {
 	frameworks  []*papi.FrameworkRef
-	attestation *compliance.Attestation
+	attestation *v0.Attestation
 }
 
 // Option changes how results are read.
 type Option func(*options)
 
 // WithAttestation records the attestation the results were read from in
-// the evidence.
-func WithAttestation(att *compliance.Attestation) Option {
+// the assessments.
+func WithAttestation(att *v0.Attestation) Option {
 	return func(o *options) {
 		o.attestation = att
 	}
@@ -44,9 +44,9 @@ func WithFrameworks(frameworks ...*papi.FrameworkRef) Option {
 	}
 }
 
-// FromResults returns the evidence in evaluation results of any kind: the
+// FromResults returns the assessments in evaluation results of any kind: the
 // results of a policy set, of a policy or of a group.
-func FromResults(results papi.Results, opts ...Option) []*compliance.Evidence {
+func FromResults(results papi.Results, opts ...Option) []*compliance.Assessment {
 	switch r := results.(type) {
 	case *papi.ResultSet:
 		return FromResultSet(r, opts...)
@@ -58,13 +58,13 @@ func FromResults(results papi.Results, opts ...Option) []*compliance.Evidence {
 	return nil
 }
 
-// FromResultSet returns the evidence in the results of a policy set: one
+// FromResultSet returns the assessments in the results of a policy set: one
 // for each control each of its policies, groups and blocks is bound to,
 // with the status of that policy, group or block.
 //
 // The frameworks the controls name are resolved with the compliance
 // summary of the set and with its framework references.
-func FromResultSet(set *papi.ResultSet, opts ...Option) []*compliance.Evidence {
+func FromResultSet(set *papi.ResultSet, opts ...Option) []*compliance.Assessment {
 	if set == nil {
 		return nil
 	}
@@ -84,12 +84,12 @@ func FromResultSet(set *papi.ResultSet, opts ...Option) []*compliance.Evidence {
 	for _, group := range set.GetGroups() {
 		r.group(group)
 	}
-	return r.evidence
+	return r.assessments
 }
 
-// FromResult returns the evidence in the results of a policy: one for each
+// FromResult returns the assessments in the results of a policy: one for each
 // control it is bound to.
-func FromResult(result *papi.Result, opts ...Option) []*compliance.Evidence {
+func FromResult(result *papi.Result, opts ...Option) []*compliance.Assessment {
 	if result == nil {
 		return nil
 	}
@@ -102,13 +102,13 @@ func FromResult(result *papi.Result, opts ...Option) []*compliance.Evidence {
 	}
 	r := newReader(summary, buildOptions(opts).frameworks, opts)
 	r.result(result, "")
-	return r.evidence
+	return r.assessments
 }
 
-// FromResultGroup returns the evidence in the results of a policy group:
+// FromResultGroup returns the assessments in the results of a policy group:
 // one for each control the group, its blocks and their policies are bound
 // to.
-func FromResultGroup(group *papi.ResultGroup, opts ...Option) []*compliance.Evidence {
+func FromResultGroup(group *papi.ResultGroup, opts ...Option) []*compliance.Assessment {
 	if group == nil {
 		return nil
 	}
@@ -121,7 +121,7 @@ func FromResultGroup(group *papi.ResultGroup, opts ...Option) []*compliance.Evid
 	}
 	r := newReader(summary, buildOptions(opts).frameworks, opts)
 	r.group(group)
-	return r.evidence
+	return r.assessments
 }
 
 func buildOptions(opts []Option) *options {
@@ -139,13 +139,13 @@ func summarize(set *papi.ResultSet) []*papi.FrameworkSummary {
 	return set.GetCompliance()
 }
 
-// reader collects the evidence of a tree of results.
+// reader collects the assessments of a tree of results.
 type reader struct {
 	// frameworks are the frameworks of the results, by the id their
 	// controls name them with.
 	frameworks  map[string]compliance.FrameworkRef
-	attestation *compliance.Attestation
-	evidence    []*compliance.Evidence
+	attestation *v0.Attestation
+	assessments []*compliance.Assessment
 }
 
 // newReader returns a reader that resolves the frameworks controls name
@@ -213,7 +213,7 @@ func (r *reader) add(
 		if !ok {
 			framework = compliance.FrameworkRef{ID: ctl.GetFramework()}
 		}
-		r.evidence = append(r.evidence, &compliance.Evidence{
+		r.assessments = append(r.assessments, &compliance.Assessment{
 			Framework: framework,
 			Control: compliance.ControlRef{
 				Class: ctl.GetClass(),
@@ -221,20 +221,22 @@ func (r *reader) add(
 				Item:  ctl.GetItem(),
 				Title: ctl.GetTitle(),
 			},
-			Status:      status,
-			Source:      source,
+			Assessment: &v0.Assessment{
+				Status:   status,
+				Policy:   &intoto.ResourceDescriptor{Name: source},
+				Source:   r.attestation,
+				Time:     date,
+				Messages: d.errors,
+			},
 			Subject:     toSubject(subject),
-			Date:        toTime(date),
-			Attestation: r.attestation,
 			Description: d.description,
-			Group:       d.group,
-			Errors:      d.errors,
+			PolicyGroup: d.group,
 			Parts:       d.parts,
 		})
 	}
 }
 
-// result records the evidence of a policy, one of a group when it names
+// result records the assessments of a policy, one of a group when it names
 // it.
 func (r *reader) result(result *papi.Result, group string) {
 	r.add(
@@ -282,10 +284,10 @@ func parts(results []*papi.Result) []*compliance.Part {
 	ret := make([]*compliance.Part, 0, len(results))
 	for _, result := range results {
 		ret = append(ret, &compliance.Part{
-			Source:      result.GetPolicy().GetId(),
+			Policy:      result.GetPolicy().GetId(),
 			Status:      result.GetStatus(),
 			Description: result.GetMeta().GetDescription(),
-			Errors:      resultErrors(result),
+			Messages:    resultErrors(result),
 		})
 	}
 	return ret
@@ -316,11 +318,4 @@ func toSubject(subject *intoto.ResourceDescriptor) *compliance.Subject {
 		URI:    clone.GetUri(),
 		Digest: clone.GetDigest(),
 	}
-}
-
-func toTime(date *timestamppb.Timestamp) time.Time {
-	if date == nil {
-		return time.Time{}
-	}
-	return date.AsTime()
 }

@@ -11,8 +11,9 @@ import (
 	papi "github.com/policylabs/policy/api/v1"
 	sapi "github.com/policylabs/signer/api/v1"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
-	"github.com/policylabs/compliance"
+	v0 "github.com/policylabs/compliance/api/v0"
 )
 
 // fakePredicate is a parsed predicate.
@@ -97,17 +98,18 @@ func TestFromStatement(t *testing.T) {
 	statement := statementOf(testSet())
 	statement.verification = signed(true)
 
-	evidence, err := FromStatement(statement)
+	assessments, err := FromStatement(statement)
 	require.NoError(t, err)
-	require.Equal(t, []string{"FW-A p PASS", "FW-B p PASS"}, labels(evidence))
-	require.Equal(t, &compliance.Attestation{
+	require.Equal(t, []string{"FW-A p PASS", "FW-B p PASS"}, labels(assessments))
+	require.True(t, proto.Equal(&v0.Attestation{
+		Attestation: &intoto.ResourceDescriptor{
+			Uri:    "file:results.intoto.json",
+			Digest: map[string]string{"sha256": "cafe"},
+		},
 		PredicateType: string(PredicateTypeResultSet),
-		URI:           "file:results.intoto.json",
-		Digest:        map[string]string{"sha256": "cafe"},
-		Verified:      true,
 		Signers:       []string{"sigstore::https://accounts.example.com::ci@example.com"},
-	}, evidence[0].Attestation)
-	require.Same(t, evidence[0].Attestation, evidence[1].Attestation, "one attestation, described once")
+	}, assessments[0].Source), assessments[0].Source)
+	require.Same(t, assessments[0].Source, assessments[1].Source, "one attestation, described once")
 }
 
 // The results of a policy and of a group are read from a statement too.
@@ -118,15 +120,15 @@ func TestFromStatementKinds(t *testing.T) {
 		"result": r,
 		"group":  &papi.ResultGroup{EvalResults: []*papi.BlockEvalResult{{Results: []*papi.Result{r}}}},
 	} {
-		evidence, err := FromStatement(statementOf(parsed))
+		assessments, err := FromStatement(statementOf(parsed))
 		require.NoError(t, err, name)
-		require.Equal(t, []string{"FW-A p PASS"}, labels(evidence), name)
+		require.Equal(t, []string{"FW-A p PASS"}, labels(assessments), name)
 	}
 
 	// The options of the readers apply
-	evidence, err := FromStatement(statementOf(r), WithFrameworks(frameworkRef("FW", "", definition)))
+	assessments, err := FromStatement(statementOf(r), WithFrameworks(frameworkRef("FW", "", definition)))
 	require.NoError(t, err)
-	require.Equal(t, definition, evidence[0].Framework.URI)
+	require.Equal(t, definition, assessments[0].Framework.URI)
 }
 
 func TestVerification(t *testing.T) {
@@ -144,7 +146,8 @@ func TestVerification(t *testing.T) {
 		{"not-verified", signed(false), nil, false, 0},
 		{"on-the-predicate", nil, signed(true), true, 1},
 		{"statement-comes-first", signed(false), signed(true), false, 0},
-		{"another-implementation", plainVerification(true), nil, true, 0},
+		// A signature that names nobody is not told from none
+		{"another-implementation", plainVerification(true), nil, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -154,10 +157,10 @@ func TestVerification(t *testing.T) {
 			require.True(t, ok)
 			pred.verification = tc.predicate
 
-			evidence, err := FromStatement(statement)
+			assessments, err := FromStatement(statement)
 			require.NoError(t, err)
-			require.Equal(t, tc.verified, evidence[0].Attestation.Verified)
-			require.Len(t, evidence[0].Attestation.Signers, tc.signers)
+			require.Equal(t, tc.verified, assessments[0].Verified())
+			require.Len(t, assessments[0].Source.GetSigners(), tc.signers)
 		})
 	}
 }
@@ -168,20 +171,20 @@ func TestFromEnvelope(t *testing.T) {
 	// What the statement knows of its signature stands
 	statement := statementOf(testSet())
 	statement.verification = signed(true)
-	evidence, err := FromEnvelope(&fakeEnvelope{statement: statement, verification: plainVerification(false)})
+	assessments, err := FromEnvelope(&fakeEnvelope{statement: statement, verification: plainVerification(false)})
 	require.NoError(t, err)
-	require.True(t, evidence[0].Attestation.Verified)
+	require.True(t, assessments[0].Verified())
 
 	// When it knows nothing, the envelope says
-	evidence, err = FromEnvelope(&fakeEnvelope{statement: statementOf(testSet()), verification: signed(true)})
+	assessments, err = FromEnvelope(&fakeEnvelope{statement: statementOf(testSet()), verification: signed(true)})
 	require.NoError(t, err)
-	require.True(t, evidence[0].Attestation.Verified)
-	require.Len(t, evidence[0].Attestation.Signers, 1)
-	require.Equal(t, "file:results.intoto.json", evidence[0].Attestation.URI)
+	require.True(t, assessments[0].Verified())
+	require.Len(t, assessments[0].Source.GetSigners(), 1)
+	require.Equal(t, "file:results.intoto.json", assessments[0].Source.GetAttestation().GetUri())
 
-	evidence, err = FromEnvelope(&fakeEnvelope{statement: statementOf(testSet())})
+	assessments, err = FromEnvelope(&fakeEnvelope{statement: statementOf(testSet())})
 	require.NoError(t, err)
-	require.False(t, evidence[0].Attestation.Verified)
+	require.False(t, assessments[0].Verified())
 
 	_, err = FromEnvelope(nil)
 	require.ErrorIs(t, err, ErrNotResults)
@@ -192,17 +195,17 @@ func TestFromEnvelope(t *testing.T) {
 // The attestation recorded can be replaced.
 func TestFromStatementWithAttestation(t *testing.T) {
 	t.Parallel()
-	mine := &compliance.Attestation{URI: "https://example.com/results.json", Verified: true}
-	evidence, err := FromStatement(statementOf(testSet()), WithAttestation(mine))
+	mine := &v0.Attestation{Attestation: &intoto.ResourceDescriptor{Uri: "https://example.com/results.json"}}
+	assessments, err := FromStatement(statementOf(testSet()), WithAttestation(mine))
 	require.NoError(t, err)
-	require.Same(t, mine, evidence[0].Attestation)
+	require.Same(t, mine, assessments[0].Source)
 
-	evidence, err = FromEnvelope(
+	assessments, err = FromEnvelope(
 		&fakeEnvelope{statement: statementOf(testSet()), verification: signed(true)},
 		WithAttestation(mine),
 	)
 	require.NoError(t, err)
-	require.Same(t, mine, evidence[0].Attestation)
+	require.Same(t, mine, assessments[0].Source)
 }
 
 func TestFromStatementErrors(t *testing.T) {

@@ -3,7 +3,7 @@
 
 package compliance
 
-import "time"
+import v0 "github.com/policylabs/compliance/api/v0"
 
 // The statuses an evaluation can end in.
 const (
@@ -22,14 +22,30 @@ const (
 	StatusSkip = "SKIP"
 )
 
-// Evidence is what one evaluation says of one control: a policy, or a
-// group of them, bound to the control was evaluated on a subject and ended
-// in a status. It is the form evaluation results are read into, whatever
-// they were written as.
+// Assessment is one verdict on a control: a policy, or a group of them,
+// bound to the control was evaluated on a subject and ended in a status.
+// It is the form evaluation results are read into, whatever they were
+// written as.
 //
-// Evidence names its control and its framework as the evaluation did. It
-// is matched to the definition of a framework later.
-type Evidence struct {
+// The verdict itself is the assessment of a compliance report, as its
+// predicate defines it: the status, the policy applied, the evidence it
+// was applied to and the attestation that states it. What is added here is
+// what a check needs to place the verdict in a framework, and what those
+// who read a report are shown of it.
+//
+// An assessment names its control and its framework as the evaluation did.
+// It is matched to the definition of a framework later.
+type Assessment struct {
+	// Assessment is the verdict, as a report carries it. Its fields are
+	// those of the assessment: Status, Policy, Evidence, Source, Time,
+	// Inconclusive and Messages.
+	//
+	// The policy is named by the id it has in the results it comes from:
+	// that of a policy, or of a group or a block of them. The source is
+	// nil when the results were not read from an attestation, and the
+	// time when they do not say when the evaluation ended.
+	*v0.Assessment
+
 	// Framework is the framework the evaluation says the control is of.
 	Framework FrameworkRef
 
@@ -37,49 +53,37 @@ type Evidence struct {
 	// bound to.
 	Control ControlRef
 
-	// Status is how the evaluation ended.
-	Status string
-
-	// Source identifies what was evaluated in the results it comes from:
-	// the id of a policy, or of a group or a block of them.
-	Source string
-
 	// Subject is what was evaluated. Nil when the results do not say.
 	Subject *Subject
 
-	// Date is when the evaluation ended. Zero when the results do not
-	// say.
-	Date time.Time
-
-	// Attestation is the attestation the results were read from. Nil
-	// when they were not read from one.
-	Attestation *Attestation
-
 	// The rest says more of the evaluation, for those who read a report.
-	// None of it changes what the evidence counts for, and results that
+	// None of it changes what the assessment counts for, and results that
 	// are only a summary carry none.
 
-	// Description says what the source checks, in the words of its
+	// Description says what the policy checks, in the words of its
 	// author.
 	Description string
 
-	// Group identifies the group of policies the source is part of, when
-	// it is a block of one or a policy in one.
-	Group string
-
-	// Errors are the messages of what did not hold in the evaluation.
-	Errors []string
+	// PolicyGroup identifies the group of policies the policy is part
+	// of, when it is a block of one or a policy in one.
+	PolicyGroup string
 
 	// Parts are the evaluations the status was drawn from, when the
-	// source is made of others: the policies of a group or of a block.
+	// policy is made of others: the policies of a group or of a block.
 	Parts []*Part
+}
+
+// Verified reports if the signature of the attestation that states the
+// assessment was verified: it says who signed it.
+func (e *Assessment) Verified() bool {
+	return len(e.GetSource().GetSigners()) > 0
 }
 
 // Part is one of the evaluations something made of others was drawn from:
 // a policy of a group.
 type Part struct {
-	// Source identifies what was evaluated: the id of the policy.
-	Source string
+	// Policy identifies what was evaluated: the id of the policy.
+	Policy string
 
 	// Status is how its evaluation ended.
 	Status string
@@ -87,8 +91,8 @@ type Part struct {
 	// Description says what it checks.
 	Description string
 
-	// Errors are the messages of what did not hold in it.
-	Errors []string
+	// Messages say what did not hold in it.
+	Messages []string
 }
 
 // FrameworkRef is how evaluation results name a framework.
@@ -136,31 +140,11 @@ type Subject struct {
 	Digest map[string]string
 }
 
-// Attestation is the attestation evaluation results were read from.
-type Attestation struct {
-	// PredicateType is the type of the predicate of the attestation.
-	PredicateType string
-
-	// URI is where the attestation was read from.
-	URI string
-
-	// Digest is the digest of the attestation, by algorithm.
-	Digest map[string]string
-
-	// Verified is set when the signature of the attestation was
-	// verified.
-	Verified bool
-
-	// Signers are the identities that signed the attestation, as
-	// verified.
-	Signers []string
-}
-
 // Label returns the name of the control as evaluation results write it
 // out: the framework, the class and the id joined with dashes, and the
 // item after a dot (OSPS-AC-03.01). Parts that are not set are left out,
 // and a control with no id has no label.
-func (e *Evidence) Label() string {
+func (e *Assessment) Label() string {
 	if e.Control.ID == "" {
 		return ""
 	}
