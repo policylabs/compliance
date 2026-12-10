@@ -14,8 +14,8 @@ import (
 // OSCAL catalog or profile, is kept as a gemara document.
 //
 // The profiles of the framework are the applicability groups of the
-// catalog, its requirements the assessment requirements and its
-// references the mapping references. Retired controls and requirements
+// catalog, its items the assessment requirements and its
+// references the mapping references. Retired controls and items
 // are in the Retired state and the others in the Active one.
 //
 // A catalog says less than a framework, and some of it differently:
@@ -24,6 +24,8 @@ import (
 //     does not tell the threats a control is mapped to from them.
 //   - The guidance and the links of a control have no place in a catalog,
 //     and neither do the levels of the framework. They are left out.
+//   - The groups of a catalog are not nested: a class is written as a
+//     group without the one it is in.
 //
 // Of the metadata, the id, the version and the description come from the
 // framework. The rest is the caller's to set: the version of gemara the
@@ -52,7 +54,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 			Id: ref.ID, Title: ref.Title, Version: ref.Version, Description: ref.Description, Url: ref.URL,
 		})
 	}
-	for _, g := range fw.Groups {
+	for _, g := range fw.Classes {
 		catalog.Groups = append(catalog.Groups, gogemara.Group{
 			Id: g.ID, Title: g.Title, Description: g.Description,
 		})
@@ -63,7 +65,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 			Id:         c.ID,
 			Title:      c.Title,
 			Objective:  c.Objective,
-			Group:      c.Group,
+			Group:      c.Class,
 			State:      lifecycle(c.Retired),
 			ReplacedBy: replacedBy(c.ReplacedBy),
 		}
@@ -74,7 +76,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 			}
 			control.Guidelines = append(control.Guidelines, mapping)
 		}
-		for _, r := range c.Requirements {
+		for _, r := range c.Items {
 			control.AssessmentRequirements = append(control.AssessmentRequirements, gogemara.AssessmentRequirement{
 				Id:             r.ID,
 				Text:           r.Text,
@@ -89,7 +91,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 	return catalog
 }
 
-// lifecycle returns the state of a control or a requirement.
+// lifecycle returns the state of a control or an item.
 func lifecycle(retired bool) gogemara.Lifecycle {
 	if retired {
 		return gogemara.LifecycleRetired

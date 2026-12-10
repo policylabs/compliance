@@ -14,7 +14,7 @@
 //   - it never tells a failure. A control that is not listed may have
 //     failed or not been evaluated at all, so a later summary that stops
 //     listing a control does not replace an earlier one that did;
-//   - a label names a control as a whole, never one of its requirements;
+//   - a label names a control as a whole, never one of its items;
 //   - it does not say which framework the control is of. The assessment is
 //     matched to a framework by the label alone, which has to be the id of
 //     the control in full.

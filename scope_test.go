@@ -10,7 +10,7 @@ import (
 )
 
 // scopeFramework has three levels, a profile that is not a level and one
-// control with a requirement for each case.
+// control with an item for each case.
 func scopeFramework() *Framework {
 	return &Framework{
 		Profiles: []*Profile{
@@ -20,7 +20,7 @@ func scopeFramework() *Framework {
 		Controls: []*Control{
 			{
 				ID: "C-01",
-				Requirements: []*Requirement{
+				Items: []*Item{
 					{ID: "C-01.01", Profiles: []string{"maturity-1"}},
 					{ID: "C-01.02", Profiles: []string{"maturity-2"}},
 					{ID: "C-01.03", Profiles: []string{"maturity-3"}},
@@ -32,7 +32,7 @@ func scopeFramework() *Framework {
 			},
 			{
 				ID: "C-02", Retired: true,
-				Requirements: []*Requirement{{ID: "C-02.01"}},
+				Items: []*Item{{ID: "C-02.01"}},
 			},
 		},
 	}
@@ -64,7 +64,7 @@ func TestScope(t *testing.T) {
 			require.Equal(t, tc.profile, scope.Profile())
 			require.Equal(t, tc.profiles, scope.Profiles())
 
-			applicable := scope.Requirements(fw.Controls[0])
+			applicable := scope.Items(fw.Controls[0])
 			got := make([]string, 0, len(applicable))
 			for _, r := range applicable {
 				got = append(got, r.ID)
@@ -72,8 +72,8 @@ func TestScope(t *testing.T) {
 			require.Equal(t, tc.applies, got)
 
 			// Nothing is owed for a retired control
-			require.Empty(t, scope.Requirements(fw.Controls[1]))
-			require.False(t, scope.Applies(fw.Controls[1], fw.Controls[1].Requirements[0]))
+			require.Empty(t, scope.Items(fw.Controls[1]))
+			require.False(t, scope.Applies(fw.Controls[1], fw.Controls[1].Items[0]))
 		})
 	}
 }
@@ -85,24 +85,24 @@ func TestScopeUnknownProfile(t *testing.T) {
 	require.Nil(t, scope)
 }
 
-// Documents may already list, on each requirement, every level it applies
+// Documents may already list, on each item, every level it applies
 // in. The scope is the same either way.
 func TestScopeCumulativeDocument(t *testing.T) {
 	t.Parallel()
 	fw := scopeFramework()
-	fw.Controls[0].Requirements[0].Profiles = []string{"maturity-1", "maturity-2", "maturity-3"}
+	fw.Controls[0].Items[0].Profiles = []string{"maturity-1", "maturity-2", "maturity-3"}
 	scope, err := fw.Scope("maturity-2")
 	require.NoError(t, err)
-	require.True(t, scope.Applies(fw.Controls[0], fw.Controls[0].Requirements[0]))
+	require.True(t, scope.Applies(fw.Controls[0], fw.Controls[0].Items[0]))
 }
 
 func TestScopeNil(t *testing.T) {
 	t.Parallel()
 	scope, err := scopeFramework().Scope("")
 	require.NoError(t, err)
-	require.False(t, scope.Applies(nil, &Requirement{}))
+	require.False(t, scope.Applies(nil, &Item{}))
 	require.False(t, scope.Applies(&Control{}, nil))
-	require.Nil(t, scope.Requirements(nil))
+	require.Nil(t, scope.Items(nil))
 
 	// The profiles returned are a copy
 	scope, err = scopeFramework().Scope("maturity-2")

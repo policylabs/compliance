@@ -4,28 +4,28 @@
 // Package oscal reads framework definitions written as OSCAL catalogs
 // (https://pages.nist.gov/OSCAL) into the compliance model.
 //
-// An OSCAL catalog has no requirements of its own: they are read out of
+// An OSCAL catalog has no items of its own: they are read out of
 // its controls, by the rules the Carabiner platform converts catalogs
-// with, so a catalog gets the same requirement ids here and there:
+// with, so a catalog gets the same item ids here and there:
 //
-//   - The groups of the catalog are the groups of the framework. A group
-//     nested in another becomes a group of its own. Controls outside any
-//     group go in one called "catalog".
-//   - The controls nested in a control are its requirements: the
+//   - The groups of the catalog are the classes of the framework. A group
+//     nested in another becomes a class of its own that names it. Controls
+//     outside any group go in a class called "catalog".
+//   - The controls nested in a control are its items: the
 //     statement part of each is the text, its guidance the
 //     recommendation, and the statement of the control is its objective.
 //     The guidance of the control itself is its guidance.
 //   - In a control with none nested, each part with prose and no parts of
-//     its own is a requirement. An objective part is the objective of the
+//     its own is an item. An objective part is the objective of the
 //     control, and a recommendation part is the recommendation of the
-//     requirement before it.
-//   - A requirement keeps its id when it starts with the control's.
+//     item before it.
+//   - An item keeps its id when it starts with the control's.
 //     Otherwise it is numbered in the control: <control>.01, <control>.02.
 //
 // The links of a control are kept, and the resources of the back matter,
 // which they point at, are the references of the framework.
 //
-// OSCAL catalogs have no profiles, so every requirement applies everywhere.
+// OSCAL catalogs have no profiles, so every item applies everywhere.
 // Catalogs of any OSCAL 1.x version are read, written as JSON.
 //
 // An OSCAL profile document selects controls from the catalogs it imports.
@@ -51,7 +51,7 @@ import (
 // Format is the format recorded in the definition of the frameworks read.
 const Format = "oscal"
 
-// ungrouped is the id of the group given to the controls of a catalog that
+// ungrouped is the id of the class given to the controls of a catalog that
 // are in none.
 const ungrouped = "catalog"
 
@@ -172,10 +172,10 @@ func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.De
 	}
 
 	for i := range list(cat.Groups) {
-		addGroup(fw, &list(cat.Groups)[i])
+		addClass(fw, &list(cat.Groups)[i], "")
 	}
 	if controls := list(cat.Controls); len(controls) > 0 {
-		fw.Groups = append(fw.Groups, &compliance.Group{ID: ungrouped, Title: fw.Title})
+		fw.Classes = append(fw.Classes, &compliance.Class{ID: ungrouped, Title: fw.Title})
 		for i := range controls {
 			fw.Controls = append(fw.Controls, toControl(ungrouped, &controls[i]))
 		}
@@ -195,34 +195,36 @@ func list[T any](l *[]T) []T {
 	return *l
 }
 
-// addGroup adds a group and its controls to the framework. The groups of a
-// framework are flat, so a nested group becomes one of its own.
-func addGroup(fw *compliance.Framework, g *oscal.Group) {
-	fw.Groups = append(fw.Groups, &compliance.Group{
+// addClass adds a group as a class of the framework, with its controls. The
+// classes of a framework are a list, so a nested group becomes one of its
+// own that names the one it is nested in.
+func addClass(fw *compliance.Framework, g *oscal.Group, parent string) {
+	fw.Classes = append(fw.Classes, &compliance.Class{
 		ID:          g.ID,
 		Title:       strings.TrimSpace(g.Title),
 		Description: g.Class,
+		Parent:      parent,
 	})
 	for i := range list(g.Controls) {
 		fw.Controls = append(fw.Controls, toControl(g.ID, &list(g.Controls)[i]))
 	}
 	for i := range list(g.Groups) {
-		addGroup(fw, &list(g.Groups)[i])
+		addClass(fw, &list(g.Groups)[i], g.ID)
 	}
 }
 
-// toControl reads a control of the catalog and its requirements.
-func toControl(groupID string, c *oscal.Control) *compliance.Control {
+// toControl reads a control of the catalog and its items.
+func toControl(classID string, c *oscal.Control) *compliance.Control {
 	ret := &compliance.Control{
 		ID:    c.ID,
 		Title: strings.TrimSpace(c.Title),
-		Group: groupID,
+		Class: classID,
 	}
 	for _, l := range list(c.Links) {
 		ret.Links = append(ret.Links, &compliance.Link{Rel: l.Rel, Href: l.Href, Text: strings.TrimSpace(l.Text)})
 	}
 
-	// Nested controls are the requirements, and the statement of the
+	// Nested controls are the items, and the statement of the
 	// control is its objective.
 	if nested := list(c.Controls); len(nested) > 0 {
 		for _, p := range list(c.Parts) {
@@ -234,12 +236,12 @@ func toControl(groupID string, c *oscal.Control) *compliance.Control {
 			}
 		}
 		for i := range nested {
-			ret.Requirements = append(ret.Requirements, toRequirement(c.ID, i+1, &nested[i]))
+			ret.Items = append(ret.Items, toItem(c.ID, i+1, &nested[i]))
 		}
 		return ret
 	}
 
-	// Otherwise the requirements are the parts that have prose and no
+	// Otherwise the items are the parts that have prose and no
 	// parts of their own.
 	eachPart(c, func(p *oscal.Part, role partRole, n int) {
 		prose := strings.TrimSpace(p.Prose)
@@ -247,10 +249,10 @@ func toControl(groupID string, c *oscal.Control) *compliance.Control {
 		case roleObjective:
 			ret.Objective = prose
 		case roleRecommendation:
-			ret.Requirements[len(ret.Requirements)-1].Recommendation = prose
-		case roleRequirement:
-			ret.Requirements = append(ret.Requirements, &compliance.Requirement{
-				ID:   requirementID(c.ID, p.ID, n),
+			ret.Items[len(ret.Items)-1].Recommendation = prose
+		case roleItem:
+			ret.Items = append(ret.Items, &compliance.Item{
+				ID:   itemID(c.ID, p.ID, n),
 				Text: prose,
 			})
 		}
@@ -264,17 +266,17 @@ type partRole int
 const (
 	roleObjective partRole = iota
 	roleRecommendation
-	roleRequirement
+	roleItem
 )
 
 // eachPart calls fn with each part of a control that is read into the
-// framework and what it is read as. A requirement comes with its number
-// in the control, which is its place among the requirements.
+// framework and what it is read as. An item comes with its number
+// in the control, which is its place among the items.
 //
 // A part that records what it is in its catalog stays that, whatever a
-// profile removed or added before it: a requirement keeps its number, and
-// a recommendation is not read as a requirement when the one it was of is
-// gone. See pinRequirementIDs.
+// profile removed or added before it: an item keeps its number, and
+// a recommendation is not read as an item when the one it was of is
+// gone. See pinItemIDs.
 func eachPart(c *oscal.Control, fn func(p *oscal.Part, role partRole, n int)) {
 	// The numbers recorded are taken
 	taken := map[int]struct{}{}
@@ -289,7 +291,7 @@ func eachPart(c *oscal.Control, fn func(p *oscal.Part, role partRole, n int)) {
 	}
 	collect(list(c.Parts))
 
-	next, requirements, objective := 0, 0, false
+	next, items, objective := 0, 0, false
 	var walk func(parts []oscal.Part)
 	walk = func(parts []oscal.Part) {
 		for i := range parts {
@@ -305,12 +307,12 @@ func eachPart(c *oscal.Control, fn func(p *oscal.Part, role partRole, n int)) {
 			case p.Name == partObjective && !objective:
 				objective = prose != ""
 				fn(p, roleObjective, 0)
-			case p.Name == partRecommendation && requirements > 0 && pinnedNumber(p) == 0:
+			case p.Name == partRecommendation && items > 0 && pinnedNumber(p) == 0:
 				fn(p, roleRecommendation, 0)
 			case hasProperty(p.Props, propRecommendation):
-				// The recommendation of a requirement a profile removed
+				// The recommendation of an item a profile removed
 			case prose != "":
-				requirements++
+				items++
 				n := pinnedNumber(p)
 				if n == 0 {
 					for next++; ; next++ {
@@ -320,7 +322,7 @@ func eachPart(c *oscal.Control, fn func(p *oscal.Part, role partRole, n int)) {
 					}
 					n = next
 				}
-				fn(p, roleRequirement, n)
+				fn(p, roleItem, n)
 			}
 		}
 	}
@@ -338,10 +340,10 @@ func hasProperty(props *[]oscal.Property, name string) bool {
 }
 
 // pinnedNumber returns the number recorded in a part as the one it has as
-// a requirement, or zero.
+// an item, or zero.
 func pinnedNumber(p *oscal.Part) int {
 	for _, prop := range list(p.Props) {
-		if prop.Ns == propNamespace && prop.Name == propRequirementNumber {
+		if prop.Ns == propNamespace && prop.Name == propItemNumber {
 			if n, err := strconv.Atoi(prop.Value); err == nil && n > 0 {
 				return n
 			}
@@ -350,15 +352,15 @@ func pinnedNumber(p *oscal.Part) int {
 	return 0
 }
 
-// toRequirement reads a control nested in another as a requirement of it:
+// toItem reads a control nested in another as an item of it:
 // its statement is the text, its guidance the recommendation. One with no
 // statement takes its title as the text.
-func toRequirement(controlID string, n int, sub *oscal.Control) *compliance.Requirement {
-	ret := &compliance.Requirement{ID: requirementID(controlID, sub.ID, n)}
+func toItem(controlID string, n int, sub *oscal.Control) *compliance.Item {
+	ret := &compliance.Item{ID: itemID(controlID, sub.ID, n)}
 	// A profile may have left out the controls before this one: it then
-	// keeps the id it has in the catalog. See pinRequirementIDs.
+	// keeps the id it has in the catalog. See pinItemIDs.
 	for _, prop := range list(sub.Props) {
-		if prop.Ns == propNamespace && prop.Name == propRequirementID && prop.Value != "" {
+		if prop.Ns == propNamespace && prop.Name == propItemID && prop.Value != "" {
 			ret.ID = prop.Value
 		}
 	}
@@ -376,10 +378,10 @@ func toRequirement(controlID string, n int, sub *oscal.Control) *compliance.Requ
 	return ret
 }
 
-// requirementID returns the id of the nth requirement of a control: the
+// itemID returns the id of the nth item of a control: the
 // one the catalog gives it when it starts with the control's, and
 // otherwise the control's followed by the number.
-func requirementID(controlID, id string, n int) string {
+func itemID(controlID, id string, n int) string {
 	if id == "" || !strings.HasPrefix(id, controlID) {
 		return fmt.Sprintf("%s.%02d", controlID, n)
 	}

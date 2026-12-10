@@ -31,7 +31,7 @@ func TestToCatalogRoundTrip(t *testing.T) {
 }
 
 // A framework read from an OSCAL catalog is kept as a gemara one, with
-// the same controls and requirements.
+// the same controls and items.
 func TestToCatalogFromOSCAL(t *testing.T) {
 	t.Parallel()
 	fw, err := oscal.ParseFile("../oscal/testdata/catalog.oscal.json")
@@ -40,12 +40,18 @@ func TestToCatalogFromOSCAL(t *testing.T) {
 	back, err := FromCatalog(ToCatalog(fw))
 	require.NoError(t, err)
 	require.Equal(t, fw.ID, back.ID)
-	require.Equal(t, fw.Groups, back.Groups)
+	// The groups come back, without the ones they were nested in
+	require.Len(t, back.Classes, len(fw.Classes))
+	for i, group := range fw.Classes {
+		flat := *group
+		flat.Parent = ""
+		require.Equal(t, &flat, back.Classes[i])
+	}
 	require.Len(t, back.Controls, len(fw.Controls))
 	for i, control := range fw.Controls {
 		require.Equal(t, control.ID, back.Controls[i].ID)
 		require.Equal(t, control.Objective, back.Controls[i].Objective)
-		require.Equal(t, control.Requirements, back.Controls[i].Requirements)
+		require.Equal(t, control.Items, back.Controls[i].Items)
 	}
 }
 
@@ -57,20 +63,20 @@ func TestToCatalog(t *testing.T) {
 		ID: "test", Title: "Test Framework", Version: "v1", Description: "A framework",
 		Profiles:   []*compliance.Profile{{ID: "one", Title: "Level One", Description: "The first"}},
 		References: []*compliance.Reference{{ID: "REF", Title: "A reference", Version: "2", URL: "https://example.com/ref"}},
-		Groups:     []*compliance.Group{{ID: "AC", Title: "Access Control", Description: "Who gets in"}},
+		Classes:    []*compliance.Class{{ID: "AC", Title: "Access Control", Description: "Who gets in"}},
 		Levels:     [][]string{{"one"}},
 		Controls: []*compliance.Control{
 			{
-				ID: "AC-01", Title: "Use MFA", Objective: "Keep accounts safe", Group: "AC",
+				ID: "AC-01", Title: "Use MFA", Objective: "Keep accounts safe", Class: "AC",
 				Guidance: "Not written",
 				Links:    []*compliance.Link{{Rel: "reference", Href: "#REF"}},
 				Mappings: []*compliance.Mapping{{Reference: "REF", Entries: []string{"1.1", "1.2"}, Remarks: "Close"}},
-				Requirements: []*compliance.Requirement{
+				Items: []*compliance.Item{
 					{ID: "AC-01.01", Text: "MFA is required", Recommendation: "Turn it on", Profiles: []string{"one"}},
 					{ID: "AC-01.02", Text: "Old", Retired: true, ReplacedBy: "AC-01.01"},
 				},
 			},
-			{ID: "AC-02", Title: "Gone", Group: "AC", Retired: true, ReplacedBy: "AC-01"},
+			{ID: "AC-02", Title: "Gone", Class: "AC", Retired: true, ReplacedBy: "AC-01"},
 		},
 	})
 

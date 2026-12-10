@@ -44,13 +44,13 @@ func testDocuments(t *testing.T) documents {
 	return documents{"catalog.json": data}
 }
 
-// shape flattens a framework to the ids of the requirements of each of
+// shape flattens a framework to the ids of the items of each of
 // its controls.
 func shape(fw *compliance.Framework) map[string][]string {
 	ret := map[string][]string{}
 	for _, c := range fw.Controls {
-		ids := make([]string, 0, len(c.Requirements))
-		for _, r := range c.Requirements {
+		ids := make([]string, 0, len(c.Items))
+		for _, r := range c.Items {
 			ids = append(ids, r.ID)
 		}
 		ret[c.ID] = ids
@@ -104,7 +104,7 @@ func TestParseProfile(t *testing.T) {
 	require.Equal(t, catalog.Control("TEST-AC-01").Links, fw.Control("TEST-AC-01").Links)
 	require.Equal(t, catalog.References, fw.References)
 	require.Len(t, fw.References, 2)
-	require.Len(t, fw.Groups, len(catalog.Groups))
+	require.Len(t, fw.Classes, len(catalog.Classes))
 }
 
 func TestProfileSelection(t *testing.T) {
@@ -118,7 +118,7 @@ func TestProfileSelection(t *testing.T) {
 	}{
 		{
 			// A control is selected without the controls nested in it:
-			// its requirements are then read from its parts.
+			// its items are then read from its parts.
 			name:   "by-id",
 			imp:    `{"href": "catalog.json", "include-controls": [{"with-ids": ["TEST-AC-01"]}]}`,
 			expect: map[string][]string{"TEST-AC-01": {"TEST-AC-01_smt"}},
@@ -133,7 +133,7 @@ func TestProfileSelection(t *testing.T) {
 		},
 		{
 			// A nested control is selected by itself, next to its parent,
-			// and is the requirement it is in the catalog
+			// and is the item it is in the catalog
 			name: "parent-and-one-child",
 			imp: `{"href": "catalog.json", "include-controls": [
 				{"with-ids": ["TEST-AC-01", "mfa-sms"]}]}`,
@@ -205,8 +205,8 @@ func TestProfileSelection(t *testing.T) {
 			fw, err := ParseProfile(profileOf(tc.imp), docs.resolve)
 			require.NoError(t, err)
 			require.Equal(t, tc.expect, shape(fw))
-			groups := make([]string, 0, len(fw.Groups))
-			for _, g := range fw.Groups {
+			groups := make([]string, 0, len(fw.Classes))
+			for _, g := range fw.Classes {
 				groups = append(groups, g.ID)
 			}
 			require.Equal(t, tc.groups, groups)
@@ -229,7 +229,7 @@ func TestProfileImports(t *testing.T) {
 		ids = append(ids, c.ID)
 	}
 	require.Equal(t, []string{"TEST-AC-01", "TEST-AC-02", "TEST-XX-01", "TEST-XX-02"}, ids)
-	require.Len(t, fw.Groups, 3)
+	require.Len(t, fw.Classes, 3)
 }
 
 // A profile can import another profile: it selects from what that one

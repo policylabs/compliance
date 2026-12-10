@@ -58,7 +58,7 @@ type options struct {
 type Option func(*options)
 
 // WithLevels declares which profiles of the framework are levels: ordered
-// sets of profile ids in which each one contains the requirements of the
+// sets of profile ids in which each one contains the items of the
 // ones before it. Formats that have profiles cannot say it, so it is told
 // beside the document.
 func WithLevels(levels ...[]string) Option {

@@ -28,13 +28,13 @@ func alters(control, alteration string) string {
 	return fmt.Sprintf(`{"alters": [{"control-id": %q, %s}]}`, control, alteration)
 }
 
-// texts returns the requirements of a control as "id: text".
+// texts returns the items of a control as "id: text".
 func texts(t *testing.T, fw *compliance.Framework, control string) []string {
 	t.Helper()
 	c := fw.Control(control)
 	require.NotNil(t, c, control)
-	ret := make([]string, 0, len(c.Requirements))
-	for _, r := range c.Requirements {
+	ret := make([]string, 0, len(c.Items))
+	for _, r := range c.Items {
 		ret = append(ret, r.ID+": "+r.Text)
 	}
 	return ret
@@ -48,14 +48,14 @@ func TestProfileRemoves(t *testing.T) {
 		expect                 []string
 	}{
 		{
-			// A requirement keeps the number it has in the catalog when
+			// An item keeps the number it has in the catalog when
 			// the one before it goes
 			name: "by-name", control: "TEST-XX-01", removes: `{"by-name": "recommendation"}`,
 			expect: []string{"TEST-XX-01.02: It MUST be done."},
 		},
 		{
 			// A part is found at any depth. The recommendation of the
-			// requirement removed is not read as one.
+			// item removed is not read as one.
 			name: "by-id", control: "TEST-AC-02", removes: `{"by-id": "TEST-AC-02_smt.a"}`,
 			expect: []string{"TEST-AC-02.02: Keys MUST be rotated."},
 		},
@@ -96,13 +96,13 @@ func TestProfileRemoves(t *testing.T) {
 	fw, err := ParseProfile(alteringProfile(alters("TEST-AC-01", `"removes": [{"by-id": "TEST-AC-01_smt"}]`)), docs.resolve)
 	require.NoError(t, err)
 	require.Empty(t, fw.Control("TEST-AC-01").Objective)
-	require.Len(t, fw.Control("TEST-AC-01").Requirements, 2)
+	require.Len(t, fw.Control("TEST-AC-01").Items, 2)
 
 	// A control nested in another is altered too
 	fw, err = ParseProfile(alteringProfile(alters("TEST-AC-01.01", `"removes": [{"by-name": "guidance"}]`)), docs.resolve)
 	require.NoError(t, err)
-	require.Empty(t, fw.Control("TEST-AC-01").Requirements[0].Recommendation)
-	require.Equal(t, "The system MUST require MFA.", fw.Control("TEST-AC-01").Requirements[0].Text)
+	require.Empty(t, fw.Control("TEST-AC-01").Items[0].Recommendation)
+	require.Equal(t, "The system MUST require MFA.", fw.Control("TEST-AC-01").Items[0].Text)
 
 	_, err = ParseProfile(alteringProfile(alters("TEST-XX-01", `"removes": [{"remarks": "what?"}]`)), docs.resolve)
 	require.ErrorIs(t, err, ErrUnsupportedProfile)
@@ -122,7 +122,7 @@ func TestProfileAdds(t *testing.T) {
 		expect              []string
 	}{
 		{
-			// A requirement added takes a number none has, wherever it
+			// An item added takes a number none has, wherever it
 			// goes, and those of the catalog keep theirs
 			name: "ending", control: "TEST-XX-01", adds: `{"parts": [{"name": "item", "prose": "More."}]}`,
 			expect: []string{
@@ -214,7 +214,7 @@ func TestProfileModify(t *testing.T) {
 	}
 
 	// A profile selects from what the one it imports made of the catalog,
-	// in which the requirements are still the ones of the catalog
+	// in which the items are still the ones of the catalog
 	docs["base.json"] = alteringProfile(alters("TEST-XX-01", `"removes": [{"by-name": "recommendation"}]`))
 	fw, err := ParseProfile(fmt.Appendf(nil, `{"profile": {
   "uuid": "7c1f6a54-4d0e-4d52-9a57-6d5a6f6f2b33",

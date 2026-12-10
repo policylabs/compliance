@@ -267,14 +267,14 @@ func TestIsSummary(t *testing.T) {
 }
 
 // The labels meet a framework by the id of its controls, and count for
-// the requirements of each.
+// the items of each.
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	fw := &compliance.Framework{
 		ID: "osps-baseline",
 		Controls: []*compliance.Control{
-			{ID: "OSPS-AC-03", Requirements: []*compliance.Requirement{{ID: "OSPS-AC-03.01"}, {ID: "OSPS-AC-03.02"}}},
-			{ID: "OSPS-BR-01", Requirements: []*compliance.Requirement{{ID: "OSPS-BR-01.01"}}},
+			{ID: "OSPS-AC-03", Items: []*compliance.Item{{ID: "OSPS-AC-03.01"}, {ID: "OSPS-AC-03.02"}}},
+			{ID: "OSPS-BR-01", Items: []*compliance.Item{{ID: "OSPS-BR-01.01"}}},
 		},
 	}
 	assessments, err := FromStatement(statementOf(PredicateTypeVSA, nil, vsaJSON))
@@ -286,7 +286,7 @@ func TestCheck(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, compliance.StatusFail, report.Status)
 	require.Equal(t, compliance.StatusPass, report.Controls[0].Status)
-	require.True(t, report.Controls[0].Requirements[1].Inherited)
+	require.True(t, report.Controls[0].Items[1].Inherited)
 	require.Equal(t, compliance.StatusNotEvaluated, report.Controls[1].Status)
 	require.Equal(t, []string{"SLSA_BUILD_LEVEL_3"}, labels(report.Unmatched))
 
