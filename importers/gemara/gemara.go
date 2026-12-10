@@ -142,7 +142,7 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 
 	for i := range catalog.Groups {
 		g := &catalog.Groups[i]
-		fw.Groups = append(fw.Groups, &compliance.Group{
+		fw.Classes = append(fw.Classes, &compliance.Class{
 			ID:          g.Id,
 			Title:       strings.TrimSpace(g.Title),
 			Description: strings.TrimSpace(g.Description),
@@ -155,7 +155,7 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 			ID:        c.Id,
 			Title:     strings.TrimSpace(c.Title),
 			Objective: strings.TrimSpace(c.Objective),
-			Group:     c.Group,
+			Class:     c.Group,
 			Retired:   c.State == gogemara.LifecycleRetired,
 		}
 		if c.ReplacedBy != nil {

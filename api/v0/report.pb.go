@@ -391,7 +391,14 @@ type Control struct {
 	Items []*Item `protobuf:"bytes,4,rep,name=items,proto3" json:"items,omitempty"`
 	// assessments are those of the control as a whole, not of one of its
 	// items.
-	Assessments   []*Assessment `protobuf:"bytes,5,rep,name=assessments,proto3" json:"assessments,omitempty"`
+	Assessments []*Assessment `protobuf:"bytes,5,rep,name=assessments,proto3" json:"assessments,omitempty"`
+	// class is the class of the framework the control is in: the family
+	// or group its definition puts it under. For a class nested in others
+	// it is the ids of all of them, from the top, joined with dashes: one
+	// string, as the class is written in the label of a control. Knowing
+	// it tells which part of a label is the class. Empty when the
+	// definition puts the control under none.
+	Class         string `protobuf:"bytes,6,opt,name=class,proto3" json:"class,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -459,6 +466,13 @@ func (x *Control) GetAssessments() []*Assessment {
 		return x.Assessments
 	}
 	return nil
+}
+
+func (x *Control) GetClass() string {
+	if x != nil {
+		return x.Class
+	}
+	return ""
 }
 
 // Item is what a check found of an item of a control: one of the
@@ -760,13 +774,14 @@ const file_policylabs_compliance_v0_report_proto_rawDesc = "" +
 	"Parameters\x12.\n" +
 	"\x13allow_not_evaluated\x18\x01 \x01(\bR\x11allowNotEvaluated\x12\x18\n" +
 	"\askipped\x18\x02 \x03(\tR\askipped\x12\x18\n" +
-	"\aaliases\x18\x03 \x03(\tR\aaliases\"\xc5\x01\n" +
+	"\aaliases\x18\x03 \x03(\tR\aaliases\"\xdb\x01\n" +
 	"\aControl\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x124\n" +
 	"\x05items\x18\x04 \x03(\v2\x1e.policylabs.compliance.v0.ItemR\x05items\x12F\n" +
-	"\vassessments\x18\x05 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\"\x94\x01\n" +
+	"\vassessments\x18\x05 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\x12\x14\n" +
+	"\x05class\x18\x06 \x01(\tR\x05class\"\x94\x01\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1c\n" +

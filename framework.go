@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // ErrInvalidFramework is the error of a framework that does not hold
@@ -48,8 +49,8 @@ type Framework struct {
 	// a profile is in one set at most.
 	Levels [][]string
 
-	// Groups are the sections the controls are organized in.
-	Groups []*Group
+	// Classes are the sections the controls are organized in.
+	Classes []*Class
 
 	// Controls are the controls of the framework, in the order of its
 	// definition.
@@ -113,22 +114,24 @@ type Profile struct {
 	Description string
 }
 
-// Group is a section of a framework. It only organizes controls: nothing
-// can be asked to meet a group.
-type Group struct {
-	// ID is what controls name the group by.
-	ID string
+// Class is a section of a framework, named as policies name it: what a
+// gemara catalog calls a group or a family, and an OSCAL one a group. It
+// only organizes controls: nothing can be asked to meet a class.
+type Class struct {
+	// ID is what controls name the class by.
+	ID string `json:"id"`
 
-	// Title is the name of the group.
-	Title string
+	// Title is the name of the class.
+	Title string `json:"title,omitempty"`
 
-	// Description says what the controls of the group have in common.
-	Description string
+	// Description says what the controls of the class have in common.
+	Description string `json:"description,omitempty"`
 
-	// Parent is the id of the group this one is nested in, empty for a
-	// group at the top of the framework. A control names the group it is
-	// in directly; the ones above it are found from here, see GroupPath.
-	Parent string
+	// Parent is the id of the class this one is nested in, empty for a
+	// class at the top of the framework. A control names the class it is
+	// in directly; the ones above it are found from here, see ClassPath.
+	// It is left out of the class written as JSON when there is none.
+	Parent string `json:"parent,omitempty"`
 }
 
 // Control is a safeguard with an objective, met when its items are.
@@ -142,8 +145,8 @@ type Control struct {
 	// Objective is the statement of what the control is to achieve.
 	Objective string
 
-	// Group is the id of the group the control belongs to.
-	Group string
+	// Class is the id of the class the control belongs to.
+	Class string
 
 	// Retired is set when the control is no longer part of the
 	// framework. Nothing is owed for a retired control.
@@ -265,10 +268,10 @@ func (fw *Framework) Profile(id string) *Profile {
 	return nil
 }
 
-// Group returns the group with the given id, nil when the framework
+// Class returns the class with the given id, nil when the framework
 // defines none.
-func (fw *Framework) Group(id string) *Group {
-	for _, g := range fw.Groups {
+func (fw *Framework) Class(id string) *Class {
+	for _, g := range fw.Classes {
 		if g.ID == id {
 			return g
 		}
@@ -276,14 +279,27 @@ func (fw *Framework) Group(id string) *Group {
 	return nil
 }
 
-// GroupPath returns the groups a group is reached through, from the one at
-// the top of the framework down to the group itself. It is nil when the
-// framework has no such group, and stops at a parent the framework does
+// ClassLabel returns a class as one string, the way it is written in the
+// label of a control: the ids of the classes it is reached through, from
+// the top, joined with dashes. For a class at the top it is its id. It is
+// empty when the framework has no such class.
+func (fw *Framework) ClassLabel(id string) string {
+	path := fw.ClassPath(id)
+	ids := make([]string, 0, len(path))
+	for _, c := range path {
+		ids = append(ids, c.ID)
+	}
+	return strings.Join(ids, "-")
+}
+
+// ClassPath returns the classes a class is reached through, from the one at
+// the top of the framework down to the class itself. It is nil when the
+// framework has no such class, and stops at a parent the framework does
 // not define, or that was already walked.
-func (fw *Framework) GroupPath(id string) []*Group {
-	var path []*Group
+func (fw *Framework) ClassPath(id string) []*Class {
+	var path []*Class
 	seen := map[string]bool{}
-	for g := fw.Group(id); g != nil && !seen[g.ID]; g = fw.Group(g.Parent) {
+	for g := fw.Class(id); g != nil && !seen[g.ID]; g = fw.Class(g.Parent) {
 		seen[g.ID] = true
 		path = append(path, g)
 		if g.Parent == "" {
@@ -320,7 +336,7 @@ func (fw *Framework) Item(id string) (*Item, *Control) {
 }
 
 // Validate checks that the framework holds together: ids are set and
-// unique, a control names a group the framework defines, an item
+// unique, a control names a class the framework defines, an item
 // names profiles it defines, and the levels are made of its profiles, each
 // in one set at most. It returns every problem found, wrapped in
 // ErrInvalidFramework.
@@ -341,25 +357,25 @@ func (fw *Framework) Validate() error {
 		profiles[p.ID] = true
 	}
 
-	groups := map[string]bool{}
-	for i, g := range fw.Groups {
+	classes := map[string]bool{}
+	for i, g := range fw.Classes {
 		switch {
 		case g.ID == "":
-			fail("group #%d has no id", i)
-		case groups[g.ID]:
-			fail("group %q is defined more than once", g.ID)
+			fail("class #%d has no id", i)
+		case classes[g.ID]:
+			fail("class %q is defined more than once", g.ID)
 		}
-		groups[g.ID] = true
+		classes[g.ID] = true
 	}
-	for _, g := range fw.Groups {
+	for _, g := range fw.Classes {
 		switch {
 		case g.Parent == "" || g.ID == "":
-		case !groups[g.Parent]:
-			fail("group %q is in group %q, which the framework does not define", g.ID, g.Parent)
-		case fw.Group(fw.GroupPath(g.ID)[0].Parent) != nil:
+		case !classes[g.Parent]:
+			fail("class %q is in class %q, which the framework does not define", g.ID, g.Parent)
+		case fw.Class(fw.ClassPath(g.ID)[0].Parent) != nil:
 			// The walk up stopped before the top: it came back to a
-			// group it had been through
-			fail("group %q is nested in itself", g.ID)
+			// class it had been through
+			fail("class %q is nested in itself", g.ID)
 		}
 	}
 
@@ -387,8 +403,8 @@ func (fw *Framework) Validate() error {
 		}
 		controls[c.ID] = true
 
-		if c.Group != "" && !groups[c.Group] {
-			fail("control %q is in group %q, which the framework does not define", c.ID, c.Group)
+		if c.Class != "" && !classes[c.Class] {
+			fail("control %q is in class %q, which the framework does not define", c.ID, c.Class)
 		}
 
 		for j, r := range c.Items {

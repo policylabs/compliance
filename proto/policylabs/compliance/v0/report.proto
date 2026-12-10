@@ -135,6 +135,14 @@ message Control {
   // assessments are those of the control as a whole, not of one of its
   // items.
   repeated Assessment assessments = 5;
+
+  // class is the class of the framework the control is in: the family
+  // or group its definition puts it under. For a class nested in others
+  // it is the ids of all of them, from the top, joined with dashes: one
+  // string, as the class is written in the label of a control. Knowing
+  // it tells which part of a label is the class. Empty when the
+  // definition puts the control under none.
+  string class = 6;
 }
 
 // Item is what a check found of an item of a control: one of the

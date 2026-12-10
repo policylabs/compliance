@@ -38,18 +38,18 @@ func TestParseFile(t *testing.T) {
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
 	}, fw.Definition)
 
-	// A nested group is a group of its own that names the one it is in,
+	// A nested group is a class of its own that names the one it is in,
 	// and the controls outside any group get one
-	ids := make([]string, 0, len(fw.Groups))
-	for _, g := range fw.Groups {
+	ids := make([]string, 0, len(fw.Classes))
+	for _, g := range fw.Classes {
 		ids = append(ids, g.ID)
 	}
 	require.Equal(t, []string{"AC", "AC-keys", "catalog"}, ids)
-	require.Equal(t, "family", fw.Group("AC").Description)
-	require.Empty(t, fw.Group("AC").Parent)
-	require.Equal(t, "AC", fw.Group("AC-keys").Parent)
-	require.Equal(t, []*compliance.Group{fw.Group("AC"), fw.Group("AC-keys")}, fw.GroupPath("AC-keys"))
-	require.Equal(t, "Test Framework (OSCAL)", fw.Group("catalog").Title)
+	require.Equal(t, "family", fw.Class("AC").Description)
+	require.Empty(t, fw.Class("AC").Parent)
+	require.Equal(t, "AC", fw.Class("AC-keys").Parent)
+	require.Equal(t, []*compliance.Class{fw.Class("AC"), fw.Class("AC-keys")}, fw.ClassPath("AC-keys"))
+	require.Equal(t, "Test Framework (OSCAL)", fw.Class("catalog").Title)
 
 	require.Len(t, fw.Controls, 4)
 }
@@ -62,7 +62,7 @@ func TestNestedControls(t *testing.T) {
 
 	ctl := fw.Control("TEST-AC-01")
 	require.Equal(t, "Use MFA", ctl.Title)
-	require.Equal(t, "AC", ctl.Group)
+	require.Equal(t, "AC", ctl.Class)
 	require.Equal(t, "Reduce the risk of account compromise.", ctl.Objective)
 	require.Equal(t, []*compliance.Item{
 		{ID: "TEST-AC-01.01", Text: "The system MUST require MFA.", Recommendation: "Turn it on."},
@@ -79,7 +79,7 @@ func TestParts(t *testing.T) {
 	require.NoError(t, err)
 
 	ctl := fw.Control("TEST-AC-02")
-	require.Equal(t, "AC-keys", ctl.Group)
+	require.Equal(t, "AC-keys", ctl.Class)
 	require.Equal(t, "Keys do not live forever.", ctl.Objective, "the first objective stands")
 	require.Equal(t, []*compliance.Item{
 		{ID: "TEST-AC-02_smt.a", Text: "Keys MUST expire.", Recommendation: "A year at most."},
@@ -87,7 +87,7 @@ func TestParts(t *testing.T) {
 	}, ctl.Items)
 
 	ctl = fw.Control("TEST-XX-01")
-	require.Equal(t, "catalog", ctl.Group)
+	require.Equal(t, "catalog", ctl.Class)
 	require.Empty(t, ctl.Objective)
 	require.Equal(t, []*compliance.Item{
 		// A recommendation with no item before it is one

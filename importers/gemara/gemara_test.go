@@ -34,15 +34,15 @@ func TestParseFile(t *testing.T) {
 	require.Equal(t, "for any project", fw.Profile("maturity-1").Description)
 	require.Empty(t, fw.Levels, "a gemara document declares no levels")
 
-	require.Len(t, fw.Groups, 1)
-	require.Equal(t, "Access Control", fw.Group("AC").Title)
-	require.Equal(t, "Who may do what.", fw.Group("AC").Description)
+	require.Len(t, fw.Classes, 1)
+	require.Equal(t, "Access Control", fw.Class("AC").Title)
+	require.Equal(t, "Who may do what.", fw.Class("AC").Description)
 
 	require.Len(t, fw.Controls, 2)
 	ctl := fw.Control("TEST-AC-01")
 	require.Equal(t, "Use MFA", ctl.Title)
 	require.Equal(t, "Reduce the risk of account compromise.", ctl.Objective)
-	require.Equal(t, "AC", ctl.Group)
+	require.Equal(t, "AC", ctl.Class)
 	require.False(t, ctl.Retired)
 
 	require.Len(t, ctl.Items, 2)

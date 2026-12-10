@@ -41,11 +41,11 @@ func TestToCatalogFromOSCAL(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, fw.ID, back.ID)
 	// The groups come back, without the ones they were nested in
-	require.Len(t, back.Groups, len(fw.Groups))
-	for i, group := range fw.Groups {
+	require.Len(t, back.Classes, len(fw.Classes))
+	for i, group := range fw.Classes {
 		flat := *group
 		flat.Parent = ""
-		require.Equal(t, &flat, back.Groups[i])
+		require.Equal(t, &flat, back.Classes[i])
 	}
 	require.Len(t, back.Controls, len(fw.Controls))
 	for i, control := range fw.Controls {
@@ -63,11 +63,11 @@ func TestToCatalog(t *testing.T) {
 		ID: "test", Title: "Test Framework", Version: "v1", Description: "A framework",
 		Profiles:   []*compliance.Profile{{ID: "one", Title: "Level One", Description: "The first"}},
 		References: []*compliance.Reference{{ID: "REF", Title: "A reference", Version: "2", URL: "https://example.com/ref"}},
-		Groups:     []*compliance.Group{{ID: "AC", Title: "Access Control", Description: "Who gets in"}},
+		Classes:    []*compliance.Class{{ID: "AC", Title: "Access Control", Description: "Who gets in"}},
 		Levels:     [][]string{{"one"}},
 		Controls: []*compliance.Control{
 			{
-				ID: "AC-01", Title: "Use MFA", Objective: "Keep accounts safe", Group: "AC",
+				ID: "AC-01", Title: "Use MFA", Objective: "Keep accounts safe", Class: "AC",
 				Guidance: "Not written",
 				Links:    []*compliance.Link{{Rel: "reference", Href: "#REF"}},
 				Mappings: []*compliance.Mapping{{Reference: "REF", Entries: []string{"1.1", "1.2"}, Remarks: "Close"}},
@@ -76,7 +76,7 @@ func TestToCatalog(t *testing.T) {
 					{ID: "AC-01.02", Text: "Old", Retired: true, ReplacedBy: "AC-01.01"},
 				},
 			},
-			{ID: "AC-02", Title: "Gone", Group: "AC", Retired: true, ReplacedBy: "AC-01"},
+			{ID: "AC-02", Title: "Gone", Class: "AC", Retired: true, ReplacedBy: "AC-01"},
 		},
 	})
 

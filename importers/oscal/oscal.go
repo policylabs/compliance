@@ -8,9 +8,9 @@
 // its controls, by the rules the Carabiner platform converts catalogs
 // with, so a catalog gets the same item ids here and there:
 //
-//   - The groups of the catalog are the groups of the framework. A group
-//     nested in another becomes a group of its own that names it. Controls outside any
-//     group go in one called "catalog".
+//   - The groups of the catalog are the classes of the framework. A group
+//     nested in another becomes a class of its own that names it. Controls
+//     outside any group go in a class called "catalog".
 //   - The controls nested in a control are its items: the
 //     statement part of each is the text, its guidance the
 //     recommendation, and the statement of the control is its objective.
@@ -51,7 +51,7 @@ import (
 // Format is the format recorded in the definition of the frameworks read.
 const Format = "oscal"
 
-// ungrouped is the id of the group given to the controls of a catalog that
+// ungrouped is the id of the class given to the controls of a catalog that
 // are in none.
 const ungrouped = "catalog"
 
@@ -172,10 +172,10 @@ func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.De
 	}
 
 	for i := range list(cat.Groups) {
-		addGroup(fw, &list(cat.Groups)[i], "")
+		addClass(fw, &list(cat.Groups)[i], "")
 	}
 	if controls := list(cat.Controls); len(controls) > 0 {
-		fw.Groups = append(fw.Groups, &compliance.Group{ID: ungrouped, Title: fw.Title})
+		fw.Classes = append(fw.Classes, &compliance.Class{ID: ungrouped, Title: fw.Title})
 		for i := range controls {
 			fw.Controls = append(fw.Controls, toControl(ungrouped, &controls[i]))
 		}
@@ -195,11 +195,11 @@ func list[T any](l *[]T) []T {
 	return *l
 }
 
-// addGroup adds a group and its controls to the framework. The groups of a
-// framework are a list, so a nested group becomes one of its own that names
-// the one it is nested in.
-func addGroup(fw *compliance.Framework, g *oscal.Group, parent string) {
-	fw.Groups = append(fw.Groups, &compliance.Group{
+// addClass adds a group as a class of the framework, with its controls. The
+// classes of a framework are a list, so a nested group becomes one of its
+// own that names the one it is nested in.
+func addClass(fw *compliance.Framework, g *oscal.Group, parent string) {
+	fw.Classes = append(fw.Classes, &compliance.Class{
 		ID:          g.ID,
 		Title:       strings.TrimSpace(g.Title),
 		Description: g.Class,
@@ -209,16 +209,16 @@ func addGroup(fw *compliance.Framework, g *oscal.Group, parent string) {
 		fw.Controls = append(fw.Controls, toControl(g.ID, &list(g.Controls)[i]))
 	}
 	for i := range list(g.Groups) {
-		addGroup(fw, &list(g.Groups)[i], g.ID)
+		addClass(fw, &list(g.Groups)[i], g.ID)
 	}
 }
 
 // toControl reads a control of the catalog and its items.
-func toControl(groupID string, c *oscal.Control) *compliance.Control {
+func toControl(classID string, c *oscal.Control) *compliance.Control {
 	ret := &compliance.Control{
 		ID:    c.ID,
 		Title: strings.TrimSpace(c.Title),
-		Group: groupID,
+		Class: classID,
 	}
 	for _, l := range list(c.Links) {
 		ret.Links = append(ret.Links, &compliance.Link{Rel: l.Rel, Href: l.Href, Text: strings.TrimSpace(l.Text)})

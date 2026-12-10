@@ -38,9 +38,9 @@ func TestParseDir(t *testing.T) {
 	// Groups and controls come from every part, in the order of the
 	// file names. The lexicon, the README and the subdirectory are not
 	// parts of the catalog.
-	require.Len(t, fw.Groups, 2)
+	require.Len(t, fw.Classes, 2)
 	require.Equal(t, []string{"TEST-AC-01", "TEST-BR-01"}, controlIDs(fw))
-	require.Equal(t, "Build and Release", fw.Group("BR").Title)
+	require.Equal(t, "Build and Release", fw.Class("BR").Title)
 
 	req, ctl := fw.Item("TEST-BR-01.01")
 	require.NotNil(t, req)

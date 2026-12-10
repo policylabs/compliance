@@ -4,13 +4,14 @@
 package compliance
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 // testFramework returns a small framework that holds together: two
-// profiles that are levels, one group and two controls.
+// profiles that are levels, one class and two controls.
 func testFramework() *Framework {
 	return &Framework{
 		ID:      "test-framework",
@@ -20,17 +21,17 @@ func testFramework() *Framework {
 			{ID: "maturity-1", Title: "Maturity 1"},
 			{ID: "maturity-2", Title: "Maturity 2"},
 		},
-		Levels: [][]string{{"maturity-1", "maturity-2"}},
-		Groups: []*Group{{ID: "AC", Title: "Access Control"}},
+		Levels:  [][]string{{"maturity-1", "maturity-2"}},
+		Classes: []*Class{{ID: "AC", Title: "Access Control"}},
 		Controls: []*Control{
 			{
-				ID: "FW-AC-01", Title: "First", Group: "AC",
+				ID: "FW-AC-01", Title: "First", Class: "AC",
 				Items: []*Item{
 					{ID: "FW-AC-01.01", Text: "one", Profiles: []string{"maturity-1", "maturity-2"}},
 				},
 			},
 			{
-				ID: "FW-AC-02", Title: "Second", Group: "AC",
+				ID: "FW-AC-02", Title: "Second", Class: "AC",
 				Items: []*Item{
 					{ID: "FW-AC-02.01", Text: "one", Profiles: []string{"maturity-2"}},
 					{ID: "FW-AC-02.02", Text: "two"},
@@ -47,8 +48,8 @@ func TestFrameworkLookups(t *testing.T) {
 	require.Equal(t, "Maturity 2", fw.Profile("maturity-2").Title)
 	require.Nil(t, fw.Profile("maturity-3"))
 
-	require.Equal(t, "Access Control", fw.Group("AC").Title)
-	require.Nil(t, fw.Group("BR"))
+	require.Equal(t, "Access Control", fw.Class("AC").Title)
+	require.Nil(t, fw.Class("BR"))
 
 	require.Equal(t, "Second", fw.Control("FW-AC-02").Title)
 	require.Nil(t, fw.Control("FW-AC-03"))
@@ -83,12 +84,12 @@ func TestFrameworkValidate(t *testing.T) {
 		{"profile-twice", func(fw *Framework) {
 			fw.Profiles = append(fw.Profiles, &Profile{ID: "maturity-1"})
 		}, `profile "maturity-1" is defined more than once`},
-		{"group-without-id", func(fw *Framework) {
-			fw.Groups = append(fw.Groups, &Group{})
-		}, "group #1 has no id"},
-		{"group-twice", func(fw *Framework) {
-			fw.Groups = append(fw.Groups, &Group{ID: "AC"})
-		}, `group "AC" is defined more than once`},
+		{"class-without-id", func(fw *Framework) {
+			fw.Classes = append(fw.Classes, &Class{})
+		}, "class #1 has no id"},
+		{"class-twice", func(fw *Framework) {
+			fw.Classes = append(fw.Classes, &Class{ID: "AC"})
+		}, `class "AC" is defined more than once`},
 		{"level-not-a-profile", func(fw *Framework) {
 			fw.Levels = append(fw.Levels, []string{"maturity-9"})
 		}, `level set #1 names "maturity-9", which is not a profile`},
@@ -104,19 +105,19 @@ func TestFrameworkValidate(t *testing.T) {
 		{"control-twice", func(fw *Framework) {
 			fw.Controls = append(fw.Controls, &Control{ID: "FW-AC-01"})
 		}, `control "FW-AC-01" is defined more than once`},
-		{"group-in-unknown-group", func(fw *Framework) {
-			fw.Groups[0].Parent = "BR"
-		}, `group "AC" is in group "BR"`},
-		{"group-in-itself", func(fw *Framework) {
-			fw.Groups[0].Parent = "AC"
-		}, `group "AC" is nested in itself`},
-		{"groups-in-a-circle", func(fw *Framework) {
-			fw.Groups[0].Parent = "BR"
-			fw.Groups = append(fw.Groups, &Group{ID: "BR", Parent: "AC"})
-		}, `group "BR" is nested in itself`},
-		{"control-in-unknown-group", func(fw *Framework) {
-			fw.Controls[0].Group = "BR"
-		}, `control "FW-AC-01" is in group "BR"`},
+		{"class-in-unknown-class", func(fw *Framework) {
+			fw.Classes[0].Parent = "BR"
+		}, `class "AC" is in class "BR"`},
+		{"class-in-itself", func(fw *Framework) {
+			fw.Classes[0].Parent = "AC"
+		}, `class "AC" is nested in itself`},
+		{"classes-in-a-circle", func(fw *Framework) {
+			fw.Classes[0].Parent = "BR"
+			fw.Classes = append(fw.Classes, &Class{ID: "BR", Parent: "AC"})
+		}, `class "BR" is nested in itself`},
+		{"control-in-unknown-class", func(fw *Framework) {
+			fw.Controls[0].Class = "BR"
+		}, `control "FW-AC-01" is in class "BR"`},
 		{"item-without-id", func(fw *Framework) {
 			fw.Controls[0].Items = append(fw.Controls[0].Items, &Item{})
 		}, `item #1 of control "FW-AC-01" has no id`},
@@ -139,39 +140,56 @@ func TestFrameworkValidate(t *testing.T) {
 
 	// Every problem is reported, not only the first
 	fw := testFramework()
-	fw.Controls[0].Group = "BR"
+	fw.Controls[0].Class = "BR"
 	fw.Levels = append(fw.Levels, []string{"maturity-9"})
 	err := fw.Validate()
-	require.ErrorContains(t, err, `group "BR"`)
+	require.ErrorContains(t, err, `class "BR"`)
 	require.ErrorContains(t, err, `"maturity-9"`)
 }
 
-// The path of a group is the groups it is nested in, from the top.
-func TestGroupPath(t *testing.T) {
+// The path of a class is the classes it is nested in, from the top.
+func TestClassPath(t *testing.T) {
 	t.Parallel()
 	fw := testFramework()
-	keys := &Group{ID: "AC-keys", Parent: "AC"}
-	rotation := &Group{ID: "AC-keys-rotation", Parent: "AC-keys"}
-	fw.Groups = append(fw.Groups, keys, rotation)
+	keys := &Class{ID: "AC-keys", Parent: "AC"}
+	rotation := &Class{ID: "AC-keys-rotation", Parent: "AC-keys"}
+	fw.Classes = append(fw.Classes, keys, rotation)
 	require.NoError(t, fw.Validate())
 
-	require.Equal(t, []*Group{fw.Groups[0]}, fw.GroupPath("AC"))
-	require.Equal(t, []*Group{fw.Groups[0], keys, rotation}, fw.GroupPath("AC-keys-rotation"))
-	require.Nil(t, fw.GroupPath("BR"))
+	require.Equal(t, []*Class{fw.Classes[0]}, fw.ClassPath("AC"))
+	require.Equal(t, []*Class{fw.Classes[0], keys, rotation}, fw.ClassPath("AC-keys-rotation"))
+	require.Nil(t, fw.ClassPath("BR"))
+
+	// Written as one string, a class is its path joined
+	require.Equal(t, "AC", fw.ClassLabel("AC"))
+	require.Equal(t, "AC-AC-keys-AC-keys-rotation", fw.ClassLabel("AC-keys-rotation"))
+	require.Empty(t, fw.ClassLabel("BR"))
 
 	// A path stops at a parent that is not there, and does not go round
 	keys.Parent = "gone"
-	require.Equal(t, []*Group{keys, rotation}, fw.GroupPath("AC-keys-rotation"))
+	require.Equal(t, []*Class{keys, rotation}, fw.ClassPath("AC-keys-rotation"))
 	keys.Parent = "AC-keys-rotation"
-	require.Len(t, fw.GroupPath("AC-keys"), 2)
+	require.Len(t, fw.ClassPath("AC-keys"), 2)
 }
 
-// A control with no group is fine: not every definition has sections.
-func TestFrameworkValidateNoGroup(t *testing.T) {
+// A class written as JSON says its parent only when it has one.
+func TestClassJSON(t *testing.T) {
+	t.Parallel()
+	top, err := json.Marshal(&Class{ID: "AC", Title: "Access Control"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id": "AC", "title": "Access Control"}`, string(top))
+
+	nested, err := json.Marshal(&Class{ID: "AC-keys", Parent: "AC"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id": "AC-keys", "parent": "AC"}`, string(nested))
+}
+
+// A control with no class is fine: not every definition has sections.
+func TestFrameworkValidateNoClass(t *testing.T) {
 	t.Parallel()
 	fw := testFramework()
-	fw.Groups = nil
-	fw.Controls[0].Group = ""
-	fw.Controls[1].Group = ""
+	fw.Classes = nil
+	fw.Controls[0].Class = ""
+	fw.Controls[1].Class = ""
 	require.NoError(t, fw.Validate())
 }

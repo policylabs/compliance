@@ -104,7 +104,7 @@ func TestParseProfile(t *testing.T) {
 	require.Equal(t, catalog.Control("TEST-AC-01").Links, fw.Control("TEST-AC-01").Links)
 	require.Equal(t, catalog.References, fw.References)
 	require.Len(t, fw.References, 2)
-	require.Len(t, fw.Groups, len(catalog.Groups))
+	require.Len(t, fw.Classes, len(catalog.Classes))
 }
 
 func TestProfileSelection(t *testing.T) {
@@ -205,8 +205,8 @@ func TestProfileSelection(t *testing.T) {
 			fw, err := ParseProfile(profileOf(tc.imp), docs.resolve)
 			require.NoError(t, err)
 			require.Equal(t, tc.expect, shape(fw))
-			groups := make([]string, 0, len(fw.Groups))
-			for _, g := range fw.Groups {
+			groups := make([]string, 0, len(fw.Classes))
+			for _, g := range fw.Classes {
 				groups = append(groups, g.ID)
 			}
 			require.Equal(t, tc.groups, groups)
@@ -229,7 +229,7 @@ func TestProfileImports(t *testing.T) {
 		ids = append(ids, c.ID)
 	}
 	require.Equal(t, []string{"TEST-AC-01", "TEST-AC-02", "TEST-XX-01", "TEST-XX-02"}, ids)
-	require.Len(t, fw.Groups, 3)
+	require.Len(t, fw.Classes, 3)
 }
 
 // A profile can import another profile: it selects from what that one

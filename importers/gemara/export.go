@@ -24,8 +24,8 @@ import (
 //     does not tell the threats a control is mapped to from them.
 //   - The guidance and the links of a control have no place in a catalog,
 //     and neither do the levels of the framework. They are left out.
-//   - The groups of a catalog are not nested: a group is written without
-//     the one it is in.
+//   - The groups of a catalog are not nested: a class is written as a
+//     group without the one it is in.
 //
 // Of the metadata, the id, the version and the description come from the
 // framework. The rest is the caller's to set: the version of gemara the
@@ -54,7 +54,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 			Id: ref.ID, Title: ref.Title, Version: ref.Version, Description: ref.Description, Url: ref.URL,
 		})
 	}
-	for _, g := range fw.Groups {
+	for _, g := range fw.Classes {
 		catalog.Groups = append(catalog.Groups, gogemara.Group{
 			Id: g.ID, Title: g.Title, Description: g.Description,
 		})
@@ -65,7 +65,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 			Id:         c.ID,
 			Title:      c.Title,
 			Objective:  c.Objective,
-			Group:      c.Group,
+			Group:      c.Class,
 			State:      lifecycle(c.Retired),
 			ReplacedBy: replacedBy(c.ReplacedBy),
 		}
