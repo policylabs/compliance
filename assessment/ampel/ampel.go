@@ -196,11 +196,6 @@ func (r *reader) learn(id string, ref *papi.FrameworkRef) {
 	}
 }
 
-// missingAttestations is the message of a tenet AMPEL did not evaluate for
-// lack of the attestations it reads. It is the only thing that tells it
-// from a tenet that failed.
-const missingAttestations = "required attestations missing to verify subject"
-
 // detail is what results say of an evaluation beyond how it ended.
 type detail struct {
 	description  string
@@ -365,10 +360,10 @@ func inconclusive(status string, results ...*papi.Result) bool {
 	missing := false
 	for _, result := range results {
 		for _, er := range result.GetEvalResults() {
-			switch msg := er.GetError().GetMessage(); {
-			case msg == missingAttestations:
+			switch {
+			case er.MissingAttestations():
 				missing = true
-			case msg != "" || er.GetStatus() == papi.StatusFAIL || er.GetStatus() == papi.StatusSOFTFAIL:
+			case er.GetError().GetMessage() != "" || er.GetStatus() == papi.StatusFAIL || er.GetStatus() == papi.StatusSOFTFAIL:
 				return false
 			}
 		}
