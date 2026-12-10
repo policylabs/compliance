@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package policylabs.compliance.v0;
+
+import "google/protobuf/timestamp.proto";
+import "in_toto_attestation/v1/resource_descriptor.proto";
+
+option go_package = "github.com/policylabs/compliance/api/v0;v0";
+
+// Report is an attestation predicate of a compliance report: what a check
+// of a framework found of a subject, control by control, and what it found.
+//
+// It is the record of one framework check by a "checker". What was checked
+// is the subject of the statement, the checker is also supposed to be tied
+// to the identity that signed it.
+//
+// A report does not evaluate anything itself. Each status in it is drawn
+// from assessments: what other attestations subjected to a policy say of a
+// control or of a requirement.
+message Report {
+  // checker is the tool that did the check.
+  Checker checker = 1;
+
+  // time_checked is when the check was done.
+  google.protobuf.Timestamp time_checked = 2;
+
+  // framework is the framework checked.
+  Framework framework = 3;
+
+  // profile is populated when a the evaluation is not of the whole catalog, but
+  // a profile (a subset) or a level (an incremental subset) of the framework.
+  string profile = 4;
+
+  // status is the outcome of the check:
+  //
+  //   PASS            every requirement asked for passed
+  //   SOFTFAIL        some of them only passed unenforced
+  //   FAIL            a requirement failed, or was not evaluated when
+  //                   all had to be
+  //   NOT_EVALUATED   nothing asked for was evaluated, and that was
+  //                   allowed
+  //   NOT_APPLICABLE  the framework asks for nothing in the profile, or
+  //                   all of it was skipped
+  string status = 5;
+
+  // complete is set when everything asked for was evaluated. A check
+  // that allows requirements that were not evaluated can pass without
+  // being complete: the subject was not shown to meet the framework, only
+  // not to fail what was evaluated of it.
+  bool complete = 6;
+
+  // parameters are the choices the check was done with.
+  Parameters parameters = 7;
+
+  // controls enunumerates the controls of the framework, all of them
+  // and in its order.
+  repeated Control controls = 8;
+}
+
+// Checker is the tool that did the check.
+message Checker {
+  // id identifies the tool, as a URI.
+  string id = 1;
+
+  // version is the version of the tool.
+  string version = 2;
+}
+
+// Framework is the framework a report is about.
+message Framework {
+  // id is the identifier of the framework in its definition (OSPS-B).
+  string id = 1;
+
+  // title is the title of the framework.
+  string title = 2;
+
+  // version is the version of the framework.
+  string version = 3;
+
+  // definition is the document the framework was read from: where it is
+  // and its digest. It is what tells for certain which framework, at
+  // which version, the subject was checked against.
+  in_toto_attestation.v1.ResourceDescriptor definition = 4;
+
+  // imports are the documents the definition is put together from, at
+  // any depth, as a profile is from the catalogs it selects controls
+  // from. The digest of the definition does not tell what they said when
+  // the check was done; theirs do.
+  repeated in_toto_attestation.v1.ResourceDescriptor imports = 5;
+}
+
+// Parameters are the choices a check was done with. Two reports of the
+// same framework on the same subject may differ only for these.
+message Parameters {
+  // allow_not_evaluated is set when requirements nothing evaluated did
+  // not fail the check.
+  bool allow_not_evaluated = 1;
+
+  // skipped lists the controls and requirements left out of the check,
+  // by their id in the framework.
+  repeated string skipped = 2;
+
+  // aliases are the other identifiers the framework was accepted under
+  // when matching assessments to it.
+  repeated string aliases = 3;
+}
+
+// Control is what a check found of a control.
+message Control {
+  // id is the identifier of the control in the framework (OSPS-AC-03).
+  string id = 1;
+
+  // title is the title of the control.
+  string title = 2;
+
+  // status of the control:
+  //
+  //   PASS            every requirement asked for passed
+  //   SOFTFAIL        some of them only passed unenforced
+  //   FAIL            a requirement asked for failed, or an assessment
+  //                   of the control as a whole did
+  //   PARTIAL         some passed and nothing evaluated the others
+  //   NOT_EVALUATED   nothing evaluated any of it
+  //   NOT_APPLICABLE  it is retired, or asks for nothing in the profile
+  //   SKIPPED         it was left out of the check
+  string status = 3;
+
+  // requirements are the requirements of the control, all of them and in
+  // its order.
+  repeated Requirement requirements = 4;
+
+  // assessments are those of the control as a whole, not of one of its
+  // requirements.
+  repeated Assessment assessments = 5;
+}
+
+// Requirement is what a check found of a requirement of a control.
+message Requirement {
+  // id is the identifier of the requirement in the framework (eg OSPS-AC-03.01)
+  string id = 1;
+
+  // status of the requirement: FAIL when any assessment of it failed,
+  // otherwise SOFTFAIL when any failed unenforced, otherwise PASS when
+  // any passed. NOT_EVALUATED when it has none, NOT_APPLICABLE when the
+  // profile does not ask for it, SKIPPED when it was left out of the
+  // check.
+  string status = 2;
+
+  // inherited is set when the status comes from the assessments of the
+  // control as a whole, for lack of any of the requirement.
+  bool inherited = 3;
+
+  // assessments are those of the requirement.
+  repeated Assessment assessments = 4;
+}
+
+// Assessment is one verdict on a control or a requirement: a policy was
+// applied to evidence about the subject, and it ended in a status.
+//
+// The assessment is the only thing with a status of its own below a
+// requirement. Evidence has none: it is the data a policy was applied
+// to.
+//
+// A check does not make assessments, it reads them: each comes from an
+// attestation that states it, its source. The source may be of any type
+// that says how a control fares, and the evidence of any type at all.
+// Whatever the types, the report keeps the same of them.
+message Assessment {
+  // status is the verdict: PASS, FAIL or SOFTFAIL.
+  string status = 1;
+
+  // policy is what was applied to reach the status, of whatever kind:
+  // the policy of an engine, a rule of a scanner, a procedure. Absent
+  // when the source does not say.
+  in_toto_attestation.v1.ResourceDescriptor policy = 2;
+
+  // evidence are the attestations the policy was applied to: the
+  // provenance, the bill of materials, the scan the verdict was reached
+  // on. Empty when the source does not say what it looked at.
+  repeated Attestation evidence = 3;
+
+  // source is the attestation that states the status: the results of an
+  // evaluation, a verification summary. Whoever signed it is who
+  // answers for the verdict. Required: an assessment that cannot be
+  // traced to an attestation is not reported.
+  Attestation source = 4;
+
+  // time is when the assessment was made, as the source says.
+  google.protobuf.Timestamp time = 5;
+
+  // inconclusive is set on an assessment that failed for lack of the
+  // data its policy needed, not because the data failed it. It
+  // still counts as a failure. It tells a reader the failure may be one
+  // of timing.
+  bool inconclusive = 6;
+
+  // messages say what did not hold, in the words of the source.
+  repeated string messages = 7;
+}
+
+// Attestation points at an attestation: the source of an assessment, or
+// a piece of its evidence. The attestation is not copied.
+message Attestation {
+  // attestation is the attestation itself: its digest, and where it was
+  // read.
+  in_toto_attestation.v1.ResourceDescriptor attestation = 1;
+
+  // predicate_type is the type of its predicate.
+  string predicate_type = 2;
+
+  // signers are the identities that signed it, as verified: by the
+  // checker for a source, by whoever made the assessment for evidence.
+  // Empty when the signature was not verified.
+  repeated string signers = 3;
+}
