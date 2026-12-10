@@ -42,7 +42,7 @@ func TestParseDir(t *testing.T) {
 	require.Equal(t, []string{"TEST-AC-01", "TEST-BR-01"}, controlIDs(fw))
 	require.Equal(t, "Build and Release", fw.Group("BR").Title)
 
-	req, ctl := fw.Requirement("TEST-BR-01.01")
+	req, ctl := fw.Item("TEST-BR-01.01")
 	require.NotNil(t, req)
 	require.Equal(t, "TEST-BR-01", ctl.ID)
 

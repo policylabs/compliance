@@ -19,7 +19,7 @@ option go_package = "github.com/policylabs/compliance/api/v0;v0";
 //
 // A report does not evaluate anything itself. Each status in it is drawn
 // from assessments: what other attestations subjected to a policy say of a
-// control or of a requirement.
+// control or of an item.
 message Report {
   // checker is the tool that did the check.
   Checker checker = 1;
@@ -36,9 +36,9 @@ message Report {
 
   // status is the outcome of the check:
   //
-  //   PASS            every requirement asked for passed
+  //   PASS            every item asked for passed
   //   SOFTFAIL        some of them only passed unenforced
-  //   FAIL            a requirement failed, or was not evaluated when
+  //   FAIL            an item failed, or was not evaluated when
   //                   all had to be
   //   NOT_EVALUATED   nothing asked for was evaluated, and that was
   //                   allowed
@@ -47,7 +47,7 @@ message Report {
   string status = 5;
 
   // complete is set when everything asked for was evaluated. A check
-  // that allows requirements that were not evaluated can pass without
+  // that allows items that were not evaluated can pass without
   // being complete: the subject was not shown to meet the framework, only
   // not to fail what was evaluated of it.
   bool complete = 6;
@@ -95,11 +95,11 @@ message Framework {
 // Parameters are the choices a check was done with. Two reports of the
 // same framework on the same subject may differ only for these.
 message Parameters {
-  // allow_not_evaluated is set when requirements nothing evaluated did
+  // allow_not_evaluated is set when items nothing evaluated did
   // not fail the check.
   bool allow_not_evaluated = 1;
 
-  // skipped lists the controls and requirements left out of the check,
+  // skipped lists the controls and items left out of the check,
   // by their id in the framework.
   repeated string skipped = 2;
 
@@ -118,9 +118,9 @@ message Control {
 
   // status of the control:
   //
-  //   PASS            every requirement asked for passed
+  //   PASS            every item asked for passed
   //   SOFTFAIL        some of them only passed unenforced
-  //   FAIL            a requirement asked for failed, or an assessment
+  //   FAIL            an item asked for failed, or an assessment
   //                   of the control as a whole did
   //   PARTIAL         some passed and nothing evaluated the others
   //   NOT_EVALUATED   nothing evaluated any of it
@@ -128,21 +128,23 @@ message Control {
   //   SKIPPED         it was left out of the check
   string status = 3;
 
-  // requirements are the requirements of the control, all of them and in
+  // items are the items of the control, all of them and in
   // its order.
-  repeated Requirement requirements = 4;
+  repeated Item items = 4;
 
   // assessments are those of the control as a whole, not of one of its
-  // requirements.
+  // items.
   repeated Assessment assessments = 5;
 }
 
-// Requirement is what a check found of a requirement of a control.
-message Requirement {
-  // id is the identifier of the requirement in the framework (eg OSPS-AC-03.01)
+// Item is what a check found of an item of a control: one of the
+// conditions that tell if the control is met, called a requirement in
+// some frameworks and a part in others.
+message Item {
+  // id is the identifier of the item in the framework (eg OSPS-AC-03.01)
   string id = 1;
 
-  // status of the requirement: FAIL when any assessment of it failed,
+  // status of the item: FAIL when any assessment of it failed,
   // otherwise SOFTFAIL when any failed unenforced, otherwise PASS when
   // any passed. NOT_EVALUATED when it has none, NOT_APPLICABLE when the
   // profile does not ask for it, SKIPPED when it was left out of the
@@ -150,18 +152,18 @@ message Requirement {
   string status = 2;
 
   // inherited is set when the status comes from the assessments of the
-  // control as a whole, for lack of any of the requirement.
+  // control as a whole, for lack of any of the item.
   bool inherited = 3;
 
-  // assessments are those of the requirement.
+  // assessments are those of the item.
   repeated Assessment assessments = 4;
 }
 
-// Assessment is one verdict on a control or a requirement: a policy was
+// Assessment is one verdict on a control or an item: a policy was
 // applied to evidence about the subject, and it ended in a status.
 //
 // The assessment is the only thing with a status of its own below a
-// requirement. Evidence has none: it is the data a policy was applied
+// item. Evidence has none: it is the data a policy was applied
 // to.
 //
 // A check does not make assessments, it reads them: each comes from an

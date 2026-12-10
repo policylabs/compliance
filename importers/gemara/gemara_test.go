@@ -45,22 +45,22 @@ func TestParseFile(t *testing.T) {
 	require.Equal(t, "AC", ctl.Group)
 	require.False(t, ctl.Retired)
 
-	require.Len(t, ctl.Requirements, 2)
-	req := ctl.Requirements[0]
+	require.Len(t, ctl.Items, 2)
+	req := ctl.Items[0]
 	require.Equal(t, "TEST-AC-01.01", req.ID)
 	require.Equal(t, "The system MUST require MFA.", req.Text)
 	require.Equal(t, "Turn it on.", req.Recommendation)
 	require.Equal(t, []string{"maturity-1", "maturity-2"}, req.Profiles)
 	require.False(t, req.Retired)
-	require.True(t, ctl.Requirements[1].Retired)
+	require.True(t, ctl.Items[1].Retired)
 
 	retired := fw.Control("TEST-AC-02")
 	require.True(t, retired.Retired)
-	require.Empty(t, retired.Requirements[0].Profiles)
+	require.Empty(t, retired.Items[0].Profiles)
 
 	// What replaced what was retired
 	require.Equal(t, "TEST-AC-01", retired.ReplacedBy)
-	require.Equal(t, "TEST-AC-01.01", ctl.Requirements[1].ReplacedBy)
+	require.Equal(t, "TEST-AC-01.01", ctl.Items[1].ReplacedBy)
 	require.Empty(t, ctl.ReplacedBy)
 	require.Empty(t, req.ReplacedBy)
 

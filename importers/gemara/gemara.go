@@ -35,7 +35,7 @@ type options struct {
 type Option func(*options)
 
 // WithLevels declares which profiles of the framework are levels: ordered
-// sets of profile ids in which each one contains the requirements of the
+// sets of profile ids in which each one contains the items of the
 // ones before it. A gemara document cannot say it, so it is told beside
 // it.
 func WithLevels(levels ...[]string) Option {
@@ -95,8 +95,8 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 // defines. The framework is validated.
 //
 // The applicability groups of the catalog are the profiles of the
-// framework, and its assessment requirements the requirements. Controls
-// and requirements in the Retired state are marked retired. The mapping
+// framework, and its assessment requirements the items. Controls
+// and items in the Retired state are marked retired. The mapping
 // references of the catalog are the references of the framework, and the
 // guidelines and the threats of a control its mappings to them.
 func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.Framework, error) {
@@ -174,7 +174,7 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 		}
 		for j := range c.AssessmentRequirements {
 			r := &c.AssessmentRequirements[j]
-			requirement := &compliance.Requirement{
+			item := &compliance.Item{
 				ID:             r.Id,
 				Text:           strings.TrimSpace(r.Text),
 				Recommendation: strings.TrimSpace(r.Recommendation),
@@ -182,9 +182,9 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 				Retired:        r.State == gogemara.LifecycleRetired,
 			}
 			if r.ReplacedBy != nil {
-				requirement.ReplacedBy = r.ReplacedBy.EntryId
+				item.ReplacedBy = r.ReplacedBy.EntryId
 			}
-			control.Requirements = append(control.Requirements, requirement)
+			control.Items = append(control.Items, item)
 		}
 		fw.Controls = append(fw.Controls, control)
 	}

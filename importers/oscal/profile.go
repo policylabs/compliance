@@ -41,7 +41,7 @@ import (
 // How a profile asks to merge what it imports is not followed: the
 // structure of the catalogs is kept as it is. Nor are the values it sets
 // for parameters, as parameters are not written into the text of the
-// requirements.
+// items.
 
 // ErrNotProfile is the error of a document that is not an OSCAL profile.
 var ErrNotProfile = errors.New("not an OSCAL profile")
@@ -54,14 +54,14 @@ var ErrUnsupportedProfile = errors.New("unsupported OSCAL profile")
 const maxImportDepth = 8
 
 // The properties that record what something is in the catalog: in a
-// control nested in another, the id it has as a requirement of it, and in
-// a part, its number among the requirements of its control or that it is
+// control nested in another, the id it has as an item of it, and in
+// a part, its number among the items of its control or that it is
 // the recommendation of one.
 const (
-	propNamespace         = "https://github.com/policylabs/compliance/ns/oscal"
-	propRequirementID     = "requirement-id"
-	propRequirementNumber = "requirement-number"
-	propRecommendation    = "recommendation"
+	propNamespace      = "https://github.com/policylabs/compliance/ns/oscal"
+	propItemID         = "item-id"
+	propItemNumber     = "item-number"
+	propRecommendation = "recommendation"
 )
 
 // selectChildren is the value of with-child-controls that selects the
@@ -196,7 +196,7 @@ func resolveProfile(profile *oscal.Profile, resolve Resolver, source *compliance
 				return nil, fmt.Errorf("reading the import %q: %w", imp.Href, ErrNotCatalog)
 			}
 			cat = doc.Catalog
-			pinRequirementIDs(list(cat.Groups), list(cat.Controls))
+			pinItemIDs(list(cat.Groups), list(cat.Controls))
 		case IsProfile(data):
 			nested, err := readProfile(data)
 			if err != nil {
@@ -259,36 +259,36 @@ func importHref(profile *oscal.Profile, href string) (string, error) {
 	return "", fmt.Errorf("%w: no resource %q in the back matter for the import", ErrNotProfile, uuid)
 }
 
-// pinRequirementIDs records in the controls of a catalog what each of
-// their requirements is: in a control nested in another, the id it has as
-// a requirement of it, and in a part read as a requirement, its number.
+// pinItemIDs records in the controls of a catalog what each of
+// their items is: in a control nested in another, the id it has as
+// an item of it, and in a part read as an item, its number.
 //
-// A requirement with no id of its own is numbered by its place in its
+// An item with no id of its own is numbered by its place in its
 // control, which a profile changes when it leaves out a control, or
-// removes or adds a part, before it. A requirement has to be the same one
+// removes or adds a part, before it. An item has to be the same one
 // in a catalog and in the profiles made from it.
-func pinRequirementIDs(groups []oscal.Group, controls []oscal.Control) {
+func pinItemIDs(groups []oscal.Group, controls []oscal.Control) {
 	for i := range controls {
 		nested := list(controls[i].Controls)
 		for j := range nested {
-			nested[j].Props = withProperty(nested[j].Props, propRequirementID,
-				requirementID(controls[i].ID, nested[j].ID, j+1))
+			nested[j].Props = withProperty(nested[j].Props, propItemID,
+				itemID(controls[i].ID, nested[j].ID, j+1))
 		}
 		if len(nested) == 0 {
 			eachPart(&controls[i], func(p *oscal.Part, role partRole, n int) {
 				switch role {
-				case roleRequirement:
-					p.Props = withProperty(p.Props, propRequirementNumber, strconv.Itoa(n))
+				case roleItem:
+					p.Props = withProperty(p.Props, propItemNumber, strconv.Itoa(n))
 				case roleRecommendation:
 					p.Props = withProperty(p.Props, propRecommendation, "true")
 				case roleObjective:
 				}
 			})
 		}
-		pinRequirementIDs(nil, nested)
+		pinItemIDs(nil, nested)
 	}
 	for i := range groups {
-		pinRequirementIDs(list(groups[i].Groups), list(groups[i].Controls))
+		pinItemIDs(list(groups[i].Groups), list(groups[i].Controls))
 	}
 }
 

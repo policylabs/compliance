@@ -31,7 +31,7 @@ func TestToCatalogRoundTrip(t *testing.T) {
 }
 
 // A framework read from an OSCAL catalog is kept as a gemara one, with
-// the same controls and requirements.
+// the same controls and items.
 func TestToCatalogFromOSCAL(t *testing.T) {
 	t.Parallel()
 	fw, err := oscal.ParseFile("../oscal/testdata/catalog.oscal.json")
@@ -45,7 +45,7 @@ func TestToCatalogFromOSCAL(t *testing.T) {
 	for i, control := range fw.Controls {
 		require.Equal(t, control.ID, back.Controls[i].ID)
 		require.Equal(t, control.Objective, back.Controls[i].Objective)
-		require.Equal(t, control.Requirements, back.Controls[i].Requirements)
+		require.Equal(t, control.Items, back.Controls[i].Items)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestToCatalog(t *testing.T) {
 				Guidance: "Not written",
 				Links:    []*compliance.Link{{Rel: "reference", Href: "#REF"}},
 				Mappings: []*compliance.Mapping{{Reference: "REF", Entries: []string{"1.1", "1.2"}, Remarks: "Close"}},
-				Requirements: []*compliance.Requirement{
+				Items: []*compliance.Item{
 					{ID: "AC-01.01", Text: "MFA is required", Recommendation: "Turn it on", Profiles: []string{"one"}},
 					{ID: "AC-01.02", Text: "Old", Retired: true, ReplacedBy: "AC-01.01"},
 				},

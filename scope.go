@@ -14,18 +14,18 @@ import (
 var ErrUnknownProfile = errors.New("unknown profile")
 
 // Scope is the part of a framework that is asked for: the whole of it, or
-// one of its profiles. It tells which requirements apply.
+// one of its profiles. It tells which items apply.
 type Scope struct {
 	// profile is the profile asked for, empty for the whole framework.
 	profile string
 
-	// profiles are the profiles a requirement can apply in to be in
+	// profiles are the profiles an item can apply in to be in
 	// scope: the one asked for and, when it is a level, the ones below.
 	profiles []string
 }
 
 // Scope returns the scope of a profile of the framework. With no profile
-// it is the whole framework: every requirement that is not retired.
+// it is the whole framework: every item that is not retired.
 //
 // When the profile is a level its scope contains the levels below it in
 // its set: asking for level N asks for N and everything below.
@@ -60,29 +60,29 @@ func (s *Scope) Profiles() []string {
 	return slices.Clone(s.profiles)
 }
 
-// Applies reports if a requirement of a control is in scope. A retired
-// requirement, or one of a retired control, never is. A requirement that
+// Applies reports if an item of a control is in scope. A retired
+// item, or one of a retired control, never is. An item that
 // lists no profiles applies in all of them.
-func (s *Scope) Applies(control *Control, requirement *Requirement) bool {
-	if control == nil || requirement == nil || control.Retired || requirement.Retired {
+func (s *Scope) Applies(control *Control, item *Item) bool {
+	if control == nil || item == nil || control.Retired || item.Retired {
 		return false
 	}
-	if s.profile == "" || len(requirement.Profiles) == 0 {
+	if s.profile == "" || len(item.Profiles) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(requirement.Profiles, func(id string) bool {
+	return slices.ContainsFunc(item.Profiles, func(id string) bool {
 		return slices.Contains(s.profiles, id)
 	})
 }
 
-// Requirements returns the requirements of a control that are in scope,
+// Items returns the items of a control that are in scope,
 // in the order of the definition.
-func (s *Scope) Requirements(control *Control) []*Requirement {
+func (s *Scope) Items(control *Control) []*Item {
 	if control == nil {
 		return nil
 	}
-	ret := make([]*Requirement, 0, len(control.Requirements))
-	for _, r := range control.Requirements {
+	ret := make([]*Item, 0, len(control.Items))
+	for _, r := range control.Items {
 		if s.Applies(control, r) {
 			ret = append(ret, r)
 		}

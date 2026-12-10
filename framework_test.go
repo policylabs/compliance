@@ -25,13 +25,13 @@ func testFramework() *Framework {
 		Controls: []*Control{
 			{
 				ID: "FW-AC-01", Title: "First", Group: "AC",
-				Requirements: []*Requirement{
+				Items: []*Item{
 					{ID: "FW-AC-01.01", Text: "one", Profiles: []string{"maturity-1", "maturity-2"}},
 				},
 			},
 			{
 				ID: "FW-AC-02", Title: "Second", Group: "AC",
-				Requirements: []*Requirement{
+				Items: []*Item{
 					{ID: "FW-AC-02.01", Text: "one", Profiles: []string{"maturity-2"}},
 					{ID: "FW-AC-02.02", Text: "two"},
 				},
@@ -54,16 +54,16 @@ func TestFrameworkLookups(t *testing.T) {
 	require.Nil(t, fw.Control("FW-AC-03"))
 	require.Nil(t, fw.Control("fw-ac-02"), "ids are compared as written")
 
-	req, ctl := fw.Requirement("FW-AC-02.02")
+	req, ctl := fw.Item("FW-AC-02.02")
 	require.Equal(t, "two", req.Text)
 	require.Equal(t, "FW-AC-02", ctl.ID)
 
-	req, ctl = fw.Requirement("FW-AC-02.03")
+	req, ctl = fw.Item("FW-AC-02.03")
 	require.Nil(t, req)
 	require.Nil(t, ctl)
 
-	// A control id is not a requirement id
-	req, _ = fw.Requirement("FW-AC-02")
+	// A control id is not an item id
+	req, _ = fw.Item("FW-AC-02")
 	require.Nil(t, req)
 }
 
@@ -107,15 +107,15 @@ func TestFrameworkValidate(t *testing.T) {
 		{"control-in-unknown-group", func(fw *Framework) {
 			fw.Controls[0].Group = "BR"
 		}, `control "FW-AC-01" is in group "BR"`},
-		{"requirement-without-id", func(fw *Framework) {
-			fw.Controls[0].Requirements = append(fw.Controls[0].Requirements, &Requirement{})
-		}, `requirement #1 of control "FW-AC-01" has no id`},
-		{"requirement-twice-across-controls", func(fw *Framework) {
-			fw.Controls[1].Requirements = append(fw.Controls[1].Requirements, &Requirement{ID: "FW-AC-01.01"})
-		}, `requirement "FW-AC-01.01" is defined more than once`},
-		{"requirement-in-unknown-profile", func(fw *Framework) {
-			fw.Controls[0].Requirements[0].Profiles = []string{"maturity-9"}
-		}, `requirement "FW-AC-01.01" applies in profile "maturity-9"`},
+		{"item-without-id", func(fw *Framework) {
+			fw.Controls[0].Items = append(fw.Controls[0].Items, &Item{})
+		}, `item #1 of control "FW-AC-01" has no id`},
+		{"item-twice-across-controls", func(fw *Framework) {
+			fw.Controls[1].Items = append(fw.Controls[1].Items, &Item{ID: "FW-AC-01.01"})
+		}, `item "FW-AC-01.01" is defined more than once`},
+		{"item-in-unknown-profile", func(fw *Framework) {
+			fw.Controls[0].Items[0].Profiles = []string{"maturity-9"}
+		}, `item "FW-AC-01.01" applies in profile "maturity-9"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

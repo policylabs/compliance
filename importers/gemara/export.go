@@ -14,8 +14,8 @@ import (
 // OSCAL catalog or profile, is kept as a gemara document.
 //
 // The profiles of the framework are the applicability groups of the
-// catalog, its requirements the assessment requirements and its
-// references the mapping references. Retired controls and requirements
+// catalog, its items the assessment requirements and its
+// references the mapping references. Retired controls and items
 // are in the Retired state and the others in the Active one.
 //
 // A catalog says less than a framework, and some of it differently:
@@ -74,7 +74,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 			}
 			control.Guidelines = append(control.Guidelines, mapping)
 		}
-		for _, r := range c.Requirements {
+		for _, r := range c.Items {
 			control.AssessmentRequirements = append(control.AssessmentRequirements, gogemara.AssessmentRequirement{
 				Id:             r.ID,
 				Text:           r.Text,
@@ -89,7 +89,7 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 	return catalog
 }
 
-// lifecycle returns the state of a control or a requirement.
+// lifecycle returns the state of a control or an item.
 func lifecycle(retired bool) gogemara.Lifecycle {
 	if retired {
 		return gogemara.LifecycleRetired

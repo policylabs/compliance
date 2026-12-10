@@ -35,7 +35,7 @@ const (
 //
 // A report does not evaluate anything itself. Each status in it is drawn
 // from assessments: what other attestations subjected to a policy say of a
-// control or of a requirement.
+// control or of an item.
 type Report struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// checker is the tool that did the check.
@@ -49,9 +49,9 @@ type Report struct {
 	Profile string `protobuf:"bytes,4,opt,name=profile,proto3" json:"profile,omitempty"`
 	// status is the outcome of the check:
 	//
-	//	PASS            every requirement asked for passed
+	//	PASS            every item asked for passed
 	//	SOFTFAIL        some of them only passed unenforced
-	//	FAIL            a requirement failed, or was not evaluated when
+	//	FAIL            an item failed, or was not evaluated when
 	//	                all had to be
 	//	NOT_EVALUATED   nothing asked for was evaluated, and that was
 	//	                allowed
@@ -59,7 +59,7 @@ type Report struct {
 	//	                all of it was skipped
 	Status string `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	// complete is set when everything asked for was evaluated. A check
-	// that allows requirements that were not evaluated can pass without
+	// that allows items that were not evaluated can pass without
 	// being complete: the subject was not shown to meet the framework, only
 	// not to fail what was evaluated of it.
 	Complete bool `protobuf:"varint,6,opt,name=complete,proto3" json:"complete,omitempty"`
@@ -304,10 +304,10 @@ func (x *Framework) GetImports() []*v1.ResourceDescriptor {
 // same framework on the same subject may differ only for these.
 type Parameters struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// allow_not_evaluated is set when requirements nothing evaluated did
+	// allow_not_evaluated is set when items nothing evaluated did
 	// not fail the check.
 	AllowNotEvaluated bool `protobuf:"varint,1,opt,name=allow_not_evaluated,json=allowNotEvaluated,proto3" json:"allow_not_evaluated,omitempty"`
-	// skipped lists the controls and requirements left out of the check,
+	// skipped lists the controls and items left out of the check,
 	// by their id in the framework.
 	Skipped []string `protobuf:"bytes,2,rep,name=skipped,proto3" json:"skipped,omitempty"`
 	// aliases are the other identifiers the framework was accepted under
@@ -377,20 +377,20 @@ type Control struct {
 	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	// status of the control:
 	//
-	//	PASS            every requirement asked for passed
+	//	PASS            every item asked for passed
 	//	SOFTFAIL        some of them only passed unenforced
-	//	FAIL            a requirement asked for failed, or an assessment
+	//	FAIL            an item asked for failed, or an assessment
 	//	                of the control as a whole did
 	//	PARTIAL         some passed and nothing evaluated the others
 	//	NOT_EVALUATED   nothing evaluated any of it
 	//	NOT_APPLICABLE  it is retired, or asks for nothing in the profile
 	//	SKIPPED         it was left out of the check
 	Status string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
-	// requirements are the requirements of the control, all of them and in
+	// items are the items of the control, all of them and in
 	// its order.
-	Requirements []*Requirement `protobuf:"bytes,4,rep,name=requirements,proto3" json:"requirements,omitempty"`
+	Items []*Item `protobuf:"bytes,4,rep,name=items,proto3" json:"items,omitempty"`
 	// assessments are those of the control as a whole, not of one of its
-	// requirements.
+	// items.
 	Assessments   []*Assessment `protobuf:"bytes,5,rep,name=assessments,proto3" json:"assessments,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -447,9 +447,9 @@ func (x *Control) GetStatus() string {
 	return ""
 }
 
-func (x *Control) GetRequirements() []*Requirement {
+func (x *Control) GetItems() []*Item {
 	if x != nil {
-		return x.Requirements
+		return x.Items
 	}
 	return nil
 }
@@ -461,40 +461,42 @@ func (x *Control) GetAssessments() []*Assessment {
 	return nil
 }
 
-// Requirement is what a check found of a requirement of a control.
-type Requirement struct {
+// Item is what a check found of an item of a control: one of the
+// conditions that tell if the control is met, called a requirement in
+// some frameworks and a part in others.
+type Item struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// id is the identifier of the requirement in the framework (eg OSPS-AC-03.01)
+	// id is the identifier of the item in the framework (eg OSPS-AC-03.01)
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// status of the requirement: FAIL when any assessment of it failed,
+	// status of the item: FAIL when any assessment of it failed,
 	// otherwise SOFTFAIL when any failed unenforced, otherwise PASS when
 	// any passed. NOT_EVALUATED when it has none, NOT_APPLICABLE when the
 	// profile does not ask for it, SKIPPED when it was left out of the
 	// check.
 	Status string `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
 	// inherited is set when the status comes from the assessments of the
-	// control as a whole, for lack of any of the requirement.
+	// control as a whole, for lack of any of the item.
 	Inherited bool `protobuf:"varint,3,opt,name=inherited,proto3" json:"inherited,omitempty"`
-	// assessments are those of the requirement.
+	// assessments are those of the item.
 	Assessments   []*Assessment `protobuf:"bytes,4,rep,name=assessments,proto3" json:"assessments,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Requirement) Reset() {
-	*x = Requirement{}
+func (x *Item) Reset() {
+	*x = Item{}
 	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Requirement) String() string {
+func (x *Item) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Requirement) ProtoMessage() {}
+func (*Item) ProtoMessage() {}
 
-func (x *Requirement) ProtoReflect() protoreflect.Message {
+func (x *Item) ProtoReflect() protoreflect.Message {
 	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -506,44 +508,44 @@ func (x *Requirement) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Requirement.ProtoReflect.Descriptor instead.
-func (*Requirement) Descriptor() ([]byte, []int) {
+// Deprecated: Use Item.ProtoReflect.Descriptor instead.
+func (*Item) Descriptor() ([]byte, []int) {
 	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *Requirement) GetId() string {
+func (x *Item) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *Requirement) GetStatus() string {
+func (x *Item) GetStatus() string {
 	if x != nil {
 		return x.Status
 	}
 	return ""
 }
 
-func (x *Requirement) GetInherited() bool {
+func (x *Item) GetInherited() bool {
 	if x != nil {
 		return x.Inherited
 	}
 	return false
 }
 
-func (x *Requirement) GetAssessments() []*Assessment {
+func (x *Item) GetAssessments() []*Assessment {
 	if x != nil {
 		return x.Assessments
 	}
 	return nil
 }
 
-// Assessment is one verdict on a control or a requirement: a policy was
+// Assessment is one verdict on a control or an item: a policy was
 // applied to evidence about the subject, and it ended in a status.
 //
 // The assessment is the only thing with a status of its own below a
-// requirement. Evidence has none: it is the data a policy was applied
+// item. Evidence has none: it is the data a policy was applied
 // to.
 //
 // A check does not make assessments, it reads them: each comes from an
@@ -758,14 +760,14 @@ const file_policylabs_compliance_v0_report_proto_rawDesc = "" +
 	"Parameters\x12.\n" +
 	"\x13allow_not_evaluated\x18\x01 \x01(\bR\x11allowNotEvaluated\x12\x18\n" +
 	"\askipped\x18\x02 \x03(\tR\askipped\x12\x18\n" +
-	"\aaliases\x18\x03 \x03(\tR\aaliases\"\xda\x01\n" +
+	"\aaliases\x18\x03 \x03(\tR\aaliases\"\xc5\x01\n" +
 	"\aControl\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
-	"\x06status\x18\x03 \x01(\tR\x06status\x12I\n" +
-	"\frequirements\x18\x04 \x03(\v2%.policylabs.compliance.v0.RequirementR\frequirements\x12F\n" +
-	"\vassessments\x18\x05 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\"\x9b\x01\n" +
-	"\vRequirement\x12\x0e\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x124\n" +
+	"\x05items\x18\x04 \x03(\v2\x1e.policylabs.compliance.v0.ItemR\x05items\x12F\n" +
+	"\vassessments\x18\x05 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\"\x94\x01\n" +
+	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1c\n" +
 	"\tinherited\x18\x03 \x01(\bR\tinherited\x12F\n" +
@@ -803,7 +805,7 @@ var file_policylabs_compliance_v0_report_proto_goTypes = []any{
 	(*Framework)(nil),             // 2: policylabs.compliance.v0.Framework
 	(*Parameters)(nil),            // 3: policylabs.compliance.v0.Parameters
 	(*Control)(nil),               // 4: policylabs.compliance.v0.Control
-	(*Requirement)(nil),           // 5: policylabs.compliance.v0.Requirement
+	(*Item)(nil),                  // 5: policylabs.compliance.v0.Item
 	(*Assessment)(nil),            // 6: policylabs.compliance.v0.Assessment
 	(*Attestation)(nil),           // 7: policylabs.compliance.v0.Attestation
 	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
@@ -817,9 +819,9 @@ var file_policylabs_compliance_v0_report_proto_depIdxs = []int32{
 	4,  // 4: policylabs.compliance.v0.Report.controls:type_name -> policylabs.compliance.v0.Control
 	9,  // 5: policylabs.compliance.v0.Framework.definition:type_name -> in_toto_attestation.v1.ResourceDescriptor
 	9,  // 6: policylabs.compliance.v0.Framework.imports:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	5,  // 7: policylabs.compliance.v0.Control.requirements:type_name -> policylabs.compliance.v0.Requirement
+	5,  // 7: policylabs.compliance.v0.Control.items:type_name -> policylabs.compliance.v0.Item
 	6,  // 8: policylabs.compliance.v0.Control.assessments:type_name -> policylabs.compliance.v0.Assessment
-	6,  // 9: policylabs.compliance.v0.Requirement.assessments:type_name -> policylabs.compliance.v0.Assessment
+	6,  // 9: policylabs.compliance.v0.Item.assessments:type_name -> policylabs.compliance.v0.Assessment
 	9,  // 10: policylabs.compliance.v0.Assessment.policy:type_name -> in_toto_attestation.v1.ResourceDescriptor
 	7,  // 11: policylabs.compliance.v0.Assessment.evidence:type_name -> policylabs.compliance.v0.Attestation
 	7,  // 12: policylabs.compliance.v0.Assessment.source:type_name -> policylabs.compliance.v0.Attestation

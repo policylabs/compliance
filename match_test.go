@@ -19,15 +19,15 @@ func matchFramework() *Framework {
 		Controls: []*Control{
 			{
 				ID: "OSPS-AC-03",
-				Requirements: []*Requirement{
+				Items: []*Item{
 					{ID: "OSPS-AC-03.01"},
 					{ID: "OSPS-AC-03.02"},
 				},
 			},
-			{ID: "OSPS-BR-01", Requirements: []*Requirement{{ID: "OSPS-BR-01.01"}}},
+			{ID: "OSPS-BR-01", Items: []*Item{{ID: "OSPS-BR-01.01"}}},
 			{ID: "SLSA-BUILD-LEVEL_3"},
 			// Ids of a framework that does not write them the usual way
-			{ID: "07", Requirements: []*Requirement{{ID: "REQ_SEVEN"}}},
+			{ID: "07", Items: []*Item{{ID: "REQ_SEVEN"}}},
 		},
 	}
 }
@@ -45,9 +45,9 @@ func TestMatch(t *testing.T) {
 		name        string
 		aliases     []string
 		assessments *Assessment
-		// The control and requirement matched, empty for none
-		control, requirement string
-		by                   MatchBy
+		// The control and item matched, empty for none
+		control, item string
+		by            MatchBy
 	}{
 		// By definition
 		{
@@ -130,13 +130,13 @@ func TestMatch(t *testing.T) {
 			"", "", "",
 		},
 
-		// Requirements named whole
+		// Items named whole
 		{
-			"requirement-in-the-id", nil, assessmentOf("", "OSPS", "AC", "03.01", ""),
+			"item-in-the-id", nil, assessmentOf("", "OSPS", "AC", "03.01", ""),
 			"OSPS-AC-03", "OSPS-AC-03.01", ByLabel,
 		},
 		{
-			"requirement-id-unlike-its-control", nil, assessmentOf(matchURI, "x", "", "req-seven", ""),
+			"item-id-unlike-its-control", nil, assessmentOf(matchURI, "x", "", "req-seven", ""),
 			"07", "REQ_SEVEN", ByDefinition,
 		},
 
@@ -154,10 +154,10 @@ func TestMatch(t *testing.T) {
 			}
 			require.NotNil(t, match)
 			require.Equal(t, tc.control, match.Control.ID)
-			if tc.requirement == "" {
-				require.Nil(t, match.Requirement)
+			if tc.item == "" {
+				require.Nil(t, match.Item)
 			} else {
-				require.Equal(t, tc.requirement, match.Requirement.ID)
+				require.Equal(t, tc.item, match.Item.ID)
 			}
 			require.Equal(t, tc.by, match.By)
 		})

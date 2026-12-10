@@ -3,7 +3,7 @@
 
 // Package compliance crosses the definition of a compliance framework with
 // the results of policy evaluations, to say for every control and
-// requirement of the framework whether it was evaluated and how it ended.
+// item of the framework whether it was evaluated and how it ended.
 //
 // A Framework is the library's own model of a framework definition. It is
 // filled from the formats frameworks are published in, and it is what

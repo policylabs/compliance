@@ -51,7 +51,7 @@ func TestParseFile(t *testing.T) {
 	require.Len(t, fw.Controls, 4)
 }
 
-// Controls nested in a control are its requirements.
+// Controls nested in a control are its items.
 func TestNestedControls(t *testing.T) {
 	t.Parallel()
 	fw, err := ParseFile(testCatalog)
@@ -61,15 +61,15 @@ func TestNestedControls(t *testing.T) {
 	require.Equal(t, "Use MFA", ctl.Title)
 	require.Equal(t, "AC", ctl.Group)
 	require.Equal(t, "Reduce the risk of account compromise.", ctl.Objective)
-	require.Equal(t, []*compliance.Requirement{
+	require.Equal(t, []*compliance.Item{
 		{ID: "TEST-AC-01.01", Text: "The system MUST require MFA.", Recommendation: "Turn it on."},
 		// An id that is not the control's is numbered, and with no
 		// statement the title is the text
 		{ID: "TEST-AC-01.02", Text: "The system MUST NOT accept SMS."},
-	}, ctl.Requirements)
+	}, ctl.Items)
 }
 
-// With no controls nested, the parts with prose are the requirements.
+// With no controls nested, the parts with prose are the items.
 func TestParts(t *testing.T) {
 	t.Parallel()
 	fw, err := ParseFile(testCatalog)
@@ -78,21 +78,21 @@ func TestParts(t *testing.T) {
 	ctl := fw.Control("TEST-AC-02")
 	require.Equal(t, "AC-keys", ctl.Group)
 	require.Equal(t, "Keys do not live forever.", ctl.Objective, "the first objective stands")
-	require.Equal(t, []*compliance.Requirement{
+	require.Equal(t, []*compliance.Item{
 		{ID: "TEST-AC-02_smt.a", Text: "Keys MUST expire.", Recommendation: "A year at most."},
 		{ID: "TEST-AC-02.02", Text: "Keys MUST be rotated."},
-	}, ctl.Requirements)
+	}, ctl.Items)
 
 	ctl = fw.Control("TEST-XX-01")
 	require.Equal(t, "catalog", ctl.Group)
 	require.Empty(t, ctl.Objective)
-	require.Equal(t, []*compliance.Requirement{
-		// A recommendation with no requirement before it is one
+	require.Equal(t, []*compliance.Item{
+		// A recommendation with no item before it is one
 		{ID: "TEST-XX-01.01", Text: "Nothing before it to attach to."},
 		{ID: "TEST-XX-01.02", Text: "It MUST be done."},
-	}, ctl.Requirements)
+	}, ctl.Items)
 
-	require.Empty(t, fw.Control("TEST-XX-02").Requirements)
+	require.Empty(t, fw.Control("TEST-XX-02").Items)
 }
 
 // A catalog of any 1.x version reads the same: what the document says its
@@ -121,7 +121,7 @@ func TestLinksAndReferences(t *testing.T) {
 }
 
 // The guidance of a control with controls nested is its guidance. In one
-// with none, a part of guidance is a requirement as any other part.
+// with none, a part of guidance is an item as any other part.
 func TestGuidance(t *testing.T) {
 	t.Parallel()
 	fw, err := Parse([]byte(`{"catalog": {
@@ -143,7 +143,7 @@ func TestGuidance(t *testing.T) {
 	require.Equal(t, "What it is about.\n\nHow it is meant.", fw.Control("G-01").Guidance)
 	require.Equal(t, "Do things.", fw.Control("G-01").Objective)
 	require.Empty(t, fw.Control("G-02").Guidance)
-	require.Len(t, fw.Control("G-02").Requirements, 2)
+	require.Len(t, fw.Control("G-02").Items, 2)
 }
 
 func TestOSCALVersions(t *testing.T) {

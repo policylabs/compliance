@@ -29,15 +29,15 @@ type Match struct {
 	// Control is the control the assessment is about.
 	Control *Control
 
-	// Requirement is the requirement of the control the assessment is
+	// Item is the item of the control the assessment is
 	// about. Nil when the assessment is about the control as a whole.
-	Requirement *Requirement
+	Item *Item
 
 	// By says what told the assessment is about the framework.
 	By MatchBy
 }
 
-// Matcher tells which control or requirement of a framework an assessment is
+// Matcher tells which control or item of a framework an assessment is
 // about.
 //
 // An assessment names its framework and its control as the authors of the
@@ -61,7 +61,7 @@ type Match struct {
 // shorter forms are only tried once the framework is told by its
 // definition or by an alias: an id alone says too little to be what ties
 // an assessment to a framework. An assessment of an item is about the
-// requirement named by the control, a dot and the item (OSPS-AC-03.01).
+// item named by the control, a dot and the item (OSPS-AC-03.01).
 //
 // Ids are compared ignoring case, and taking an underscore for a dash.
 type Matcher struct {
@@ -71,15 +71,15 @@ type Matcher struct {
 	// definitions are the URIs that identify the framework.
 	definitions map[string]bool
 
-	// controls and requirements are those of the framework by their
+	// controls and items are those of the framework by their
 	// normalized id.
-	controls     map[string]*Control
-	requirements map[string]requirementOf
+	controls map[string]*Control
+	items    map[string]itemOf
 }
 
-type requirementOf struct {
-	requirement *Requirement
-	control     *Control
+type itemOf struct {
+	item    *Item
+	control *Control
 }
 
 // NewMatcher returns a matcher of assessments to a framework. The aliases are
@@ -87,11 +87,11 @@ type requirementOf struct {
 // does not declare its definition.
 func NewMatcher(fw *Framework, aliases ...string) *Matcher {
 	m := &Matcher{
-		framework:    fw,
-		definitions:  map[string]bool{},
-		aliases:      map[string]bool{},
-		controls:     map[string]*Control{},
-		requirements: map[string]requirementOf{},
+		framework:   fw,
+		definitions: map[string]bool{},
+		aliases:     map[string]bool{},
+		controls:    map[string]*Control{},
+		items:       map[string]itemOf{},
 	}
 	for _, uri := range fw.Definition.URIs() {
 		m.definitions[uri] = true
@@ -105,16 +105,16 @@ func NewMatcher(fw *Framework, aliases ...string) *Matcher {
 		if _, ok := m.controls[normalize(c.ID)]; !ok {
 			m.controls[normalize(c.ID)] = c
 		}
-		for _, r := range c.Requirements {
-			if _, ok := m.requirements[normalize(r.ID)]; !ok {
-				m.requirements[normalize(r.ID)] = requirementOf{requirement: r, control: c}
+		for _, r := range c.Items {
+			if _, ok := m.items[normalize(r.ID)]; !ok {
+				m.items[normalize(r.ID)] = itemOf{item: r, control: c}
 			}
 		}
 	}
 	return m
 }
 
-// Match returns the control or requirement of the framework the assessment
+// Match returns the control or item of the framework the assessment
 // is about, nil when it is about none.
 func (m *Matcher) Match(e *Assessment) *Match {
 	if e == nil || e.Control.ID == "" {
@@ -160,17 +160,17 @@ func (m *Matcher) Match(e *Assessment) *Match {
 // in the framework.
 func (m *Matcher) lookup(control, item string) *Match {
 	if item != "" {
-		if r, ok := m.requirements[normalize(control+"."+item)]; ok {
-			return &Match{Control: r.control, Requirement: r.requirement}
+		if r, ok := m.items[normalize(control+"."+item)]; ok {
+			return &Match{Control: r.control, Item: r.item}
 		}
 		return nil
 	}
 	if c, ok := m.controls[normalize(control)]; ok {
 		return &Match{Control: c}
 	}
-	// An assessment may name a requirement whole, with no item
-	if r, ok := m.requirements[normalize(control)]; ok {
-		return &Match{Control: r.control, Requirement: r.requirement}
+	// An assessment may name an item whole, with no item
+	if r, ok := m.items[normalize(control)]; ok {
+		return &Match{Control: r.control, Item: r.item}
 	}
 	return nil
 }

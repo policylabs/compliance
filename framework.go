@@ -14,7 +14,7 @@ import (
 var ErrInvalidFramework = errors.New("invalid framework")
 
 // Framework is the definition of a compliance framework: the controls a
-// subject is to meet and, for each one, the requirements that are verified
+// subject is to meet and, for each one, the items that are verified
 // to tell if it does.
 type Framework struct {
 	// ID is the identifier the definition gives itself (osps-baseline).
@@ -38,12 +38,12 @@ type Framework struct {
 	Definition *Definition
 
 	// Profiles are the subsets of the framework that can be asked for on
-	// their own (maturity-1). A requirement lists the profiles it
+	// their own (maturity-1). An item lists the profiles it
 	// applies in.
 	Profiles []*Profile
 
 	// Levels are the profiles that are levels: ordered sets in which
-	// each profile contains the requirements of the ones before it. A
+	// each profile contains the items of the ones before it. A
 	// framework may have more than one set, each ordered on its own, and
 	// a profile is in one set at most.
 	Levels [][]string
@@ -103,7 +103,7 @@ func (d *Definition) URIs() []string {
 
 // Profile is a subset of a framework that is applicable on its own.
 type Profile struct {
-	// ID is what requirements and callers name the profile by.
+	// ID is what items and callers name the profile by.
 	ID string
 
 	// Title is the name of the profile.
@@ -126,7 +126,7 @@ type Group struct {
 	Description string
 }
 
-// Control is a safeguard with an objective, met when its requirements are.
+// Control is a safeguard with an objective, met when its items are.
 type Control struct {
 	// ID identifies the control in the framework (OSPS-AC-03).
 	ID string
@@ -152,7 +152,7 @@ type Control struct {
 	// read it. None of it changes what is owed for the control.
 
 	// Guidance is the discussion of the control in the definition: what
-	// it is about and how it is meant, beyond what its requirements ask.
+	// it is about and how it is meant, beyond what its items ask.
 	Guidance string
 
 	// Links point to more about the control.
@@ -162,32 +162,34 @@ type Control struct {
 	// related to: the references of the framework.
 	Mappings []*Mapping
 
-	// Requirements are the conditions verified to tell if the control
+	// Items are the conditions verified to tell if the control
 	// is met.
-	Requirements []*Requirement
+	Items []*Item
 }
 
-// Requirement is a condition of a control that an evaluation can verify.
-// It is the unit compliance is told by.
-type Requirement struct {
-	// ID identifies the requirement in the framework (OSPS-AC-03.01).
+// Item is a condition of a control that an evaluation can verify. It is
+// the unit compliance is told by, named as policies name it: what a gemara
+// catalog calls an assessment requirement of a control, and what an OSCAL
+// one writes as a part of it.
+type Item struct {
+	// ID identifies the item in the framework (OSPS-AC-03.01).
 	ID string
 
-	// Text is the body of the requirement.
+	// Text is the body of the item.
 	Text string
 
 	// Recommendation is the definition's advice on meeting it.
 	Recommendation string
 
-	// Profiles are the ids of the profiles the requirement applies in.
-	// A requirement that lists none applies in every profile.
+	// Profiles are the ids of the profiles the item applies in.
+	// An item that lists none applies in every profile.
 	Profiles []string
 
-	// Retired is set when the requirement is no longer part of the
-	// framework. A retired requirement applies nowhere.
+	// Retired is set when the item is no longer part of the
+	// framework. A retired item applies nowhere.
 	Retired bool
 
-	// ReplacedBy is the id of the requirement that took the place of a
+	// ReplacedBy is the id of the item that took the place of a
 	// retired one, when the definition says.
 	ReplacedBy string
 }
@@ -280,12 +282,12 @@ func (fw *Framework) Control(id string) *Control {
 	return nil
 }
 
-// Requirement returns the requirement with the given id and the control it
+// Item returns the item with the given id and the control it
 // belongs to, nil when the framework has none. The id is compared as
 // written.
-func (fw *Framework) Requirement(id string) (*Requirement, *Control) {
+func (fw *Framework) Item(id string) (*Item, *Control) {
 	for _, c := range fw.Controls {
-		for _, r := range c.Requirements {
+		for _, r := range c.Items {
 			if r.ID == id {
 				return r, c
 			}
@@ -295,7 +297,7 @@ func (fw *Framework) Requirement(id string) (*Requirement, *Control) {
 }
 
 // Validate checks that the framework holds together: ids are set and
-// unique, a control names a group the framework defines, a requirement
+// unique, a control names a group the framework defines, an item
 // names profiles it defines, and the levels are made of its profiles, each
 // in one set at most. It returns every problem found, wrapped in
 // ErrInvalidFramework.
@@ -341,7 +343,7 @@ func (fw *Framework) Validate() error {
 	}
 
 	controls := map[string]bool{}
-	requirements := map[string]bool{}
+	items := map[string]bool{}
 	for i, c := range fw.Controls {
 		switch {
 		case c.ID == "":
@@ -355,18 +357,18 @@ func (fw *Framework) Validate() error {
 			fail("control %q is in group %q, which the framework does not define", c.ID, c.Group)
 		}
 
-		for j, r := range c.Requirements {
+		for j, r := range c.Items {
 			switch {
 			case r.ID == "":
-				fail("requirement #%d of control %q has no id", j, c.ID)
-			case requirements[r.ID]:
-				fail("requirement %q is defined more than once", r.ID)
+				fail("item #%d of control %q has no id", j, c.ID)
+			case items[r.ID]:
+				fail("item %q is defined more than once", r.ID)
 			}
-			requirements[r.ID] = true
+			items[r.ID] = true
 
 			for _, id := range r.Profiles {
 				if !profiles[id] {
-					fail("requirement %q applies in profile %q, which the framework does not define", r.ID, id)
+					fail("item %q applies in profile %q, which the framework does not define", r.ID, id)
 				}
 			}
 		}

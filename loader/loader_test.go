@@ -268,7 +268,7 @@ func TestLoadProfilePath(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "test-profile-oscal", fw.ID)
 	require.Equal(t, []string{"TEST-AC-01", "TEST-XX-01"}, controlIDs(fw))
-	require.Len(t, fw.Control("TEST-AC-01").Requirements, 2)
+	require.Len(t, fw.Control("TEST-AC-01").Items, 2)
 	// The catalog it imports is a file, which identifies nothing
 	require.Equal(t, &compliance.Definition{
 		URI:    "https://example.com/profile.json",

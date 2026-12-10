@@ -44,13 +44,13 @@ func testDocuments(t *testing.T) documents {
 	return documents{"catalog.json": data}
 }
 
-// shape flattens a framework to the ids of the requirements of each of
+// shape flattens a framework to the ids of the items of each of
 // its controls.
 func shape(fw *compliance.Framework) map[string][]string {
 	ret := map[string][]string{}
 	for _, c := range fw.Controls {
-		ids := make([]string, 0, len(c.Requirements))
-		for _, r := range c.Requirements {
+		ids := make([]string, 0, len(c.Items))
+		for _, r := range c.Items {
 			ids = append(ids, r.ID)
 		}
 		ret[c.ID] = ids
@@ -118,7 +118,7 @@ func TestProfileSelection(t *testing.T) {
 	}{
 		{
 			// A control is selected without the controls nested in it:
-			// its requirements are then read from its parts.
+			// its items are then read from its parts.
 			name:   "by-id",
 			imp:    `{"href": "catalog.json", "include-controls": [{"with-ids": ["TEST-AC-01"]}]}`,
 			expect: map[string][]string{"TEST-AC-01": {"TEST-AC-01_smt"}},
@@ -133,7 +133,7 @@ func TestProfileSelection(t *testing.T) {
 		},
 		{
 			// A nested control is selected by itself, next to its parent,
-			// and is the requirement it is in the catalog
+			// and is the item it is in the catalog
 			name: "parent-and-one-child",
 			imp: `{"href": "catalog.json", "include-controls": [
 				{"with-ids": ["TEST-AC-01", "mfa-sms"]}]}`,
