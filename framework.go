@@ -124,6 +124,11 @@ type Group struct {
 
 	// Description says what the controls of the group have in common.
 	Description string
+
+	// Parent is the id of the group this one is nested in, empty for a
+	// group at the top of the framework. A control names the group it is
+	// in directly; the ones above it are found from here, see GroupPath.
+	Parent string
 }
 
 // Control is a safeguard with an objective, met when its items are.
@@ -271,6 +276,24 @@ func (fw *Framework) Group(id string) *Group {
 	return nil
 }
 
+// GroupPath returns the groups a group is reached through, from the one at
+// the top of the framework down to the group itself. It is nil when the
+// framework has no such group, and stops at a parent the framework does
+// not define, or that was already walked.
+func (fw *Framework) GroupPath(id string) []*Group {
+	var path []*Group
+	seen := map[string]bool{}
+	for g := fw.Group(id); g != nil && !seen[g.ID]; g = fw.Group(g.Parent) {
+		seen[g.ID] = true
+		path = append(path, g)
+		if g.Parent == "" {
+			break
+		}
+	}
+	slices.Reverse(path)
+	return path
+}
+
 // Control returns the control with the given id, nil when the framework
 // has none. The id is compared as written.
 func (fw *Framework) Control(id string) *Control {
@@ -327,6 +350,17 @@ func (fw *Framework) Validate() error {
 			fail("group %q is defined more than once", g.ID)
 		}
 		groups[g.ID] = true
+	}
+	for _, g := range fw.Groups {
+		switch {
+		case g.Parent == "" || g.ID == "":
+		case !groups[g.Parent]:
+			fail("group %q is in group %q, which the framework does not define", g.ID, g.Parent)
+		case fw.Group(fw.GroupPath(g.ID)[0].Parent) != nil:
+			// The walk up stopped before the top: it came back to a
+			// group it had been through
+			fail("group %q is nested in itself", g.ID)
+		}
 	}
 
 	leveled := map[string]bool{}

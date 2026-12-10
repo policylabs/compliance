@@ -38,14 +38,17 @@ func TestParseFile(t *testing.T) {
 		Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
 	}, fw.Definition)
 
-	// A nested group is a group of its own, and the controls outside
-	// any group get one
+	// A nested group is a group of its own that names the one it is in,
+	// and the controls outside any group get one
 	ids := make([]string, 0, len(fw.Groups))
 	for _, g := range fw.Groups {
 		ids = append(ids, g.ID)
 	}
 	require.Equal(t, []string{"AC", "AC-keys", "catalog"}, ids)
 	require.Equal(t, "family", fw.Group("AC").Description)
+	require.Empty(t, fw.Group("AC").Parent)
+	require.Equal(t, "AC", fw.Group("AC-keys").Parent)
+	require.Equal(t, []*compliance.Group{fw.Group("AC"), fw.Group("AC-keys")}, fw.GroupPath("AC-keys"))
 	require.Equal(t, "Test Framework (OSCAL)", fw.Group("catalog").Title)
 
 	require.Len(t, fw.Controls, 4)

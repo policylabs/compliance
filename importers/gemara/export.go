@@ -24,6 +24,8 @@ import (
 //     does not tell the threats a control is mapped to from them.
 //   - The guidance and the links of a control have no place in a catalog,
 //     and neither do the levels of the framework. They are left out.
+//   - The groups of a catalog are not nested: a group is written without
+//     the one it is in.
 //
 // Of the metadata, the id, the version and the description come from the
 // framework. The rest is the caller's to set: the version of gemara the

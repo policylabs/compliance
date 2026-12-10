@@ -104,6 +104,16 @@ func TestFrameworkValidate(t *testing.T) {
 		{"control-twice", func(fw *Framework) {
 			fw.Controls = append(fw.Controls, &Control{ID: "FW-AC-01"})
 		}, `control "FW-AC-01" is defined more than once`},
+		{"group-in-unknown-group", func(fw *Framework) {
+			fw.Groups[0].Parent = "BR"
+		}, `group "AC" is in group "BR"`},
+		{"group-in-itself", func(fw *Framework) {
+			fw.Groups[0].Parent = "AC"
+		}, `group "AC" is nested in itself`},
+		{"groups-in-a-circle", func(fw *Framework) {
+			fw.Groups[0].Parent = "BR"
+			fw.Groups = append(fw.Groups, &Group{ID: "BR", Parent: "AC"})
+		}, `group "BR" is nested in itself`},
 		{"control-in-unknown-group", func(fw *Framework) {
 			fw.Controls[0].Group = "BR"
 		}, `control "FW-AC-01" is in group "BR"`},
@@ -134,6 +144,26 @@ func TestFrameworkValidate(t *testing.T) {
 	err := fw.Validate()
 	require.ErrorContains(t, err, `group "BR"`)
 	require.ErrorContains(t, err, `"maturity-9"`)
+}
+
+// The path of a group is the groups it is nested in, from the top.
+func TestGroupPath(t *testing.T) {
+	t.Parallel()
+	fw := testFramework()
+	keys := &Group{ID: "AC-keys", Parent: "AC"}
+	rotation := &Group{ID: "AC-keys-rotation", Parent: "AC-keys"}
+	fw.Groups = append(fw.Groups, keys, rotation)
+	require.NoError(t, fw.Validate())
+
+	require.Equal(t, []*Group{fw.Groups[0]}, fw.GroupPath("AC"))
+	require.Equal(t, []*Group{fw.Groups[0], keys, rotation}, fw.GroupPath("AC-keys-rotation"))
+	require.Nil(t, fw.GroupPath("BR"))
+
+	// A path stops at a parent that is not there, and does not go round
+	keys.Parent = "gone"
+	require.Equal(t, []*Group{keys, rotation}, fw.GroupPath("AC-keys-rotation"))
+	keys.Parent = "AC-keys-rotation"
+	require.Len(t, fw.GroupPath("AC-keys"), 2)
 }
 
 // A control with no group is fine: not every definition has sections.

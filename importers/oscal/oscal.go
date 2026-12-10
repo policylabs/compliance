@@ -9,7 +9,7 @@
 // with, so a catalog gets the same item ids here and there:
 //
 //   - The groups of the catalog are the groups of the framework. A group
-//     nested in another becomes a group of its own. Controls outside any
+//     nested in another becomes a group of its own that names it. Controls outside any
 //     group go in one called "catalog".
 //   - The controls nested in a control are its items: the
 //     statement part of each is the text, its guidance the
@@ -172,7 +172,7 @@ func toFramework(cat *oscal.Catalog, meta *oscal.Metadata, source *compliance.De
 	}
 
 	for i := range list(cat.Groups) {
-		addGroup(fw, &list(cat.Groups)[i])
+		addGroup(fw, &list(cat.Groups)[i], "")
 	}
 	if controls := list(cat.Controls); len(controls) > 0 {
 		fw.Groups = append(fw.Groups, &compliance.Group{ID: ungrouped, Title: fw.Title})
@@ -196,18 +196,20 @@ func list[T any](l *[]T) []T {
 }
 
 // addGroup adds a group and its controls to the framework. The groups of a
-// framework are flat, so a nested group becomes one of its own.
-func addGroup(fw *compliance.Framework, g *oscal.Group) {
+// framework are a list, so a nested group becomes one of its own that names
+// the one it is nested in.
+func addGroup(fw *compliance.Framework, g *oscal.Group, parent string) {
 	fw.Groups = append(fw.Groups, &compliance.Group{
 		ID:          g.ID,
 		Title:       strings.TrimSpace(g.Title),
 		Description: g.Class,
+		Parent:      parent,
 	})
 	for i := range list(g.Controls) {
 		fw.Controls = append(fw.Controls, toControl(g.ID, &list(g.Controls)[i]))
 	}
 	for i := range list(g.Groups) {
-		addGroup(fw, &list(g.Groups)[i])
+		addGroup(fw, &list(g.Groups)[i], g.ID)
 	}
 }
 

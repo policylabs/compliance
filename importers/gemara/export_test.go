@@ -40,7 +40,13 @@ func TestToCatalogFromOSCAL(t *testing.T) {
 	back, err := FromCatalog(ToCatalog(fw))
 	require.NoError(t, err)
 	require.Equal(t, fw.ID, back.ID)
-	require.Equal(t, fw.Groups, back.Groups)
+	// The groups come back, without the ones they were nested in
+	require.Len(t, back.Groups, len(fw.Groups))
+	for i, group := range fw.Groups {
+		flat := *group
+		flat.Parent = ""
+		require.Equal(t, &flat, back.Groups[i])
+	}
 	require.Len(t, back.Controls, len(fw.Controls))
 	for i, control := range fw.Controls {
 		require.Equal(t, control.ID, back.Controls[i].ID)
