@@ -321,7 +321,7 @@ func TestEvidenceAndPolicy(t *testing.T) {
 // what they say.
 func TestInconclusive(t *testing.T) {
 	t.Parallel()
-	missing := &papi.EvalResult{Status: papi.StatusFAIL, Error: &papi.Error{Message: missingAttestations}}
+	missing := &papi.EvalResult{Status: papi.StatusFAIL, Error: &papi.Error{Message: papi.MessageMissingAttestations}}
 	failed := &papi.EvalResult{Status: papi.StatusFAIL, Error: &papi.Error{Message: "wrong builder"}}
 	passed := &papi.EvalResult{Status: papi.StatusPASS}
 
