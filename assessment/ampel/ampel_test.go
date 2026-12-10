@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/policylabs/compliance"
+	v0 "github.com/policylabs/compliance/api/v0"
 )
 
 const definition = "https://example.com/osps.gemara.yaml"
@@ -47,11 +48,11 @@ func frameworkRef(id, name, uri string) *papi.FrameworkRef {
 	return ref
 }
 
-// labels returns "label source status" of each evidence, in order.
-func labels(evidence []*compliance.Evidence) []string {
-	ret := make([]string, 0, len(evidence))
-	for _, e := range evidence {
-		ret = append(ret, e.Label()+" "+e.Source+" "+e.Status)
+// labels returns "label policy status" of each assessment, in order.
+func labels(assessments []*compliance.Assessment) []string {
+	ret := make([]string, 0, len(assessments))
+	for _, e := range assessments {
+		ret = append(ret, e.Label()+" "+e.GetPolicy().GetName()+" "+e.GetStatus())
 	}
 	return ret
 }
@@ -75,8 +76,8 @@ func TestFromResultSet(t *testing.T) {
 			result("no-id", papi.StatusPASS, ctl("OSPS", "AC", "", "")),
 		},
 	}
-	att := &compliance.Attestation{PredicateType: "https://carabiner.dev/ampel/resultset/v0", Verified: true}
-	evidence := FromResultSet(set, WithAttestation(att))
+	att := &v0.Attestation{PredicateType: "https://carabiner.dev/ampel/resultset/v0"}
+	assessments := FromResultSet(set, WithAttestation(att))
 
 	// One for each control of each policy, with the status of the policy
 	require.Equal(t, []string{
@@ -85,24 +86,24 @@ func TestFromResultSet(t *testing.T) {
 		"baseline-AC-03.02 branches FAIL",
 		"SLSA-BUILD-LEVEL_1 builder SOFTFAIL",
 		"OSPS-AC-01 gated SKIP",
-	}, labels(evidence))
+	}, labels(assessments))
 
-	first := evidence[0]
+	first := assessments[0]
 	require.Equal(t, compliance.FrameworkRef{ID: "OSPS", Name: "OSPS Baseline", URI: definition}, first.Framework)
 	require.Equal(t, compliance.ControlRef{Class: "AC", ID: "01", Title: "Require MFA"}, first.Control)
 	require.Equal(t, &compliance.Subject{
 		Name: "app", URI: "pkg:generic/app", Digest: map[string]string{"sha256": "deadbeef"},
 	}, first.Subject)
-	require.Equal(t, evalDate, first.Date)
-	require.Same(t, att, first.Attestation)
+	require.Equal(t, evalDate, first.GetTime().AsTime())
+	require.Same(t, att, first.Source)
 
 	// The other id names the same definition. It keeps the id its
 	// author used and gets the definition.
-	require.Equal(t, "baseline", evidence[2].Framework.ID)
-	require.Equal(t, definition, evidence[2].Framework.URI)
+	require.Equal(t, "baseline", assessments[2].Framework.ID)
+	require.Equal(t, definition, assessments[2].Framework.URI)
 
 	// A framework the set does not declare has only the id
-	require.Equal(t, compliance.FrameworkRef{ID: "SLSA"}, evidence[3].Framework)
+	require.Equal(t, compliance.FrameworkRef{ID: "SLSA"}, assessments[3].Framework)
 
 	// Reading does not summarize the results
 	require.Nil(t, set.GetCompliance())
@@ -120,14 +121,14 @@ func TestRecordedSummaryResolvesFrameworks(t *testing.T) {
 	withMeta.SummarizeCompliance()
 
 	merged := &papi.ResultSet{Results: withMeta.GetResults(), Compliance: withMeta.GetCompliance()}
-	evidence := FromResultSet(merged)
-	require.Len(t, evidence, 1)
-	require.Equal(t, definition, evidence[0].Framework.URI)
+	assessments := FromResultSet(merged)
+	require.Len(t, assessments, 1)
+	require.Equal(t, definition, assessments[0].Framework.URI)
 
 	// Without it there is nothing to tell the framework by but its id
 	merged.Compliance = nil
-	evidence = FromResultSet(merged)
-	require.Equal(t, compliance.FrameworkRef{ID: "OSPS"}, evidence[0].Framework)
+	assessments = FromResultSet(merged)
+	require.Equal(t, compliance.FrameworkRef{ID: "OSPS"}, assessments[0].Framework)
 }
 
 func TestFromResultGroup(t *testing.T) {
@@ -151,26 +152,26 @@ func TestFromResultGroup(t *testing.T) {
 	}
 	expect := []string{"FW-G group PASS", "FW-B block PASS", "FW-P alt-1 FAIL"}
 
-	evidence := FromResultGroup(group, WithFrameworks(frameworkRef("FW", "", definition)))
-	require.Equal(t, expect, labels(evidence))
-	for _, e := range evidence {
+	assessments := FromResultGroup(group, WithFrameworks(frameworkRef("FW", "", definition)))
+	require.Equal(t, expect, labels(assessments))
+	for _, e := range assessments {
 		require.Equal(t, definition, e.Framework.URI)
 	}
 
 	// A block takes the subject and the date of its group
-	require.Equal(t, map[string]string{"sha256": "feedface"}, evidence[1].Subject.Digest)
-	require.Equal(t, evalDate, evidence[1].Date)
-	require.Equal(t, map[string]string{"sha256": "deadbeef"}, evidence[2].Subject.Digest)
+	require.Equal(t, map[string]string{"sha256": "feedface"}, assessments[1].Subject.Digest)
+	require.Equal(t, evalDate, assessments[1].GetTime().AsTime())
+	require.Equal(t, map[string]string{"sha256": "deadbeef"}, assessments[2].Subject.Digest)
 
 	// In a set
 	set := &papi.ResultSet{Groups: []*papi.ResultGroup{group}}
 	require.Equal(t, expect, labels(FromResultSet(set)))
 }
 
-// The evidence says more of an evaluation than how it ended: what the
+// An assessment says more of an evaluation than how it ended: what the
 // policy checks, what did not hold, the group it is in, and the policies a
 // group or a block was drawn from.
-func TestEvidenceDetail(t *testing.T) {
+func TestAssessmentDetail(t *testing.T) {
 	t.Parallel()
 	failed := result("alt-1", papi.StatusFAIL, ctl("FW", "", "P", ""))
 	failed.Meta.Description = "Checks the first alternative"
@@ -201,42 +202,42 @@ func TestEvidenceDetail(t *testing.T) {
 			{Id: "second", Status: papi.StatusPASS, Results: []*papi.Result{other}},
 		},
 	}
-	evidence := FromResultGroup(group)
-	require.Equal(t, []string{"FW-G group FAIL", "FW-B block FAIL", "FW-P alt-1 FAIL"}, labels(evidence))
+	assessments := FromResultGroup(group)
+	require.Equal(t, []string{"FW-G group FAIL", "FW-B block FAIL", "FW-P alt-1 FAIL"}, labels(assessments))
 
 	errs := []string{"no provenance", "wrong builder"}
 	first := &compliance.Part{
-		Source: "alt-1", Status: papi.StatusFAIL, Description: "Checks the first alternative", Errors: errs,
+		Policy: "alt-1", Status: papi.StatusFAIL, Description: "Checks the first alternative", Messages: errs,
 	}
-	second := &compliance.Part{Source: "alt-2", Status: papi.StatusPASS}
-	third := &compliance.Part{Source: "other", Status: papi.StatusPASS, Description: "Checks something else"}
+	second := &compliance.Part{Policy: "alt-2", Status: papi.StatusPASS}
+	third := &compliance.Part{Policy: "other", Status: papi.StatusPASS, Description: "Checks something else"}
 
 	// The group is drawn from the policies of all its blocks
-	require.Empty(t, evidence[0].Group)
-	require.Equal(t, []string{"one of the blocks failed"}, evidence[0].Errors)
-	require.Equal(t, []*compliance.Part{first, second, third}, evidence[0].Parts)
+	require.Empty(t, assessments[0].PolicyGroup)
+	require.Equal(t, []string{"one of the blocks failed"}, assessments[0].Messages)
+	require.Equal(t, []*compliance.Part{first, second, third}, assessments[0].Parts)
 
 	// A block from its own, and it is of its group
-	require.Equal(t, "group", evidence[1].Group)
-	require.Equal(t, []string{"no alternative passed"}, evidence[1].Errors)
-	require.Equal(t, []*compliance.Part{first, second}, evidence[1].Parts)
+	require.Equal(t, "group", assessments[1].PolicyGroup)
+	require.Equal(t, []string{"no alternative passed"}, assessments[1].Messages)
+	require.Equal(t, []*compliance.Part{first, second}, assessments[1].Parts)
 
 	// A policy is made of nothing else
-	require.Equal(t, "group", evidence[2].Group)
-	require.Equal(t, "Checks the first alternative", evidence[2].Description)
-	require.Equal(t, errs, evidence[2].Errors)
-	require.Empty(t, evidence[2].Parts)
+	require.Equal(t, "group", assessments[2].PolicyGroup)
+	require.Equal(t, "Checks the first alternative", assessments[2].Description)
+	require.Equal(t, errs, assessments[2].Messages)
+	require.Empty(t, assessments[2].Parts)
 
 	// A policy outside any group names none
 	alone := FromResult(failed)
 	require.Len(t, alone, 1)
-	require.Empty(t, alone[0].Group)
-	require.Equal(t, errs, alone[0].Errors)
+	require.Empty(t, alone[0].PolicyGroup)
+	require.Equal(t, errs, alone[0].Messages)
 
 	// Nothing is made up when the results say nothing
 	plain := FromResult(result("plain", papi.StatusPASS, ctl("FW", "", "P", "")))
 	require.Empty(t, plain[0].Description)
-	require.Empty(t, plain[0].Errors)
+	require.Empty(t, plain[0].Messages)
 	require.Empty(t, plain[0].Parts)
 }
 
@@ -244,21 +245,21 @@ func TestFromResult(t *testing.T) {
 	t.Parallel()
 	r := result("p", papi.StatusPASS, ctl("OSPS", "AC", "01", ""))
 
-	evidence := FromResult(r)
-	require.Equal(t, []string{"OSPS-AC-01 p PASS"}, labels(evidence))
-	require.Equal(t, compliance.FrameworkRef{ID: "OSPS"}, evidence[0].Framework)
-	require.Nil(t, evidence[0].Attestation)
+	assessments := FromResult(r)
+	require.Equal(t, []string{"OSPS-AC-01 p PASS"}, labels(assessments))
+	require.Equal(t, compliance.FrameworkRef{ID: "OSPS"}, assessments[0].Framework)
+	require.Nil(t, assessments[0].Source)
 
-	evidence = FromResult(r, WithFrameworks(frameworkRef("OSPS", "Baseline", definition)))
-	require.Equal(t, compliance.FrameworkRef{ID: "OSPS", Name: "Baseline", URI: definition}, evidence[0].Framework)
+	assessments = FromResult(r, WithFrameworks(frameworkRef("OSPS", "Baseline", definition)))
+	require.Equal(t, compliance.FrameworkRef{ID: "OSPS", Name: "Baseline", URI: definition}, assessments[0].Framework)
 	require.Nil(t, r.GetCompliance())
 
 	// The summary of the result itself comes first
 	summarized, ok := proto.Clone(r).(*papi.Result)
 	require.True(t, ok)
 	summarized.SummarizeCompliance([]*papi.FrameworkRef{frameworkRef("OSPS", "", "https://example.com/recorded")})
-	evidence = FromResult(summarized, WithFrameworks(frameworkRef("OSPS", "", definition)))
-	require.Equal(t, "https://example.com/recorded", evidence[0].Framework.URI)
+	assessments = FromResult(summarized, WithFrameworks(frameworkRef("OSPS", "", definition)))
+	require.Equal(t, "https://example.com/recorded", assessments[0].Framework.URI)
 }
 
 func TestFromResults(t *testing.T) {
@@ -279,15 +280,15 @@ func TestFromResults(t *testing.T) {
 	require.Nil(t, FromResultGroup(nil))
 }
 
-// Results with no subject or date give evidence with none.
+// Results with no subject or date give assessments with none.
 func TestMissingSubjectAndDate(t *testing.T) {
 	t.Parallel()
-	evidence := FromResult(&papi.Result{
+	assessments := FromResult(&papi.Result{
 		Status: papi.StatusPASS,
 		Meta:   &papi.Meta{Controls: []*papi.Control{ctl("FW", "", "A", "")}},
 	})
-	require.Len(t, evidence, 1)
-	require.Nil(t, evidence[0].Subject)
-	require.True(t, evidence[0].Date.IsZero())
-	require.Empty(t, evidence[0].Source)
+	require.Len(t, assessments, 1)
+	require.Nil(t, assessments[0].Subject)
+	require.Nil(t, assessments[0].Time)
+	require.Empty(t, assessments[0].GetPolicy().GetName())
 }

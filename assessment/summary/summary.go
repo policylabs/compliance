@@ -1,25 +1,25 @@
 // SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package summary reads compliance evidence from the attestations that
+// Package summary reads compliance assessments from the attestations that
 // summarize a verification: SLSA verification summaries (VSA) and in-toto
 // simple verification results (SVR).
 //
 // A summary lists labels of what its verifier found true of the subject:
 // the verified levels of a VSA, the properties of an SVR. AMPEL writes in
 // them the controls that passed (OSPS_AC_03, SLSA_BUILD_LEVEL_3). Each
-// label is evidence that a control passed, and that is all a summary can
+// label is an assessment that a control passed, and that is all a summary can
 // say:
 //
 //   - it never tells a failure. A control that is not listed may have
 //     failed or not been evaluated at all, so a later summary that stops
 //     listing a control does not replace an earlier one that did;
 //   - a label names a control as a whole, never one of its requirements;
-//   - it does not say which framework the control is of. The evidence is
+//   - it does not say which framework the control is of. The assessment is
 //     matched to a framework by the label alone, which has to be the id of
 //     the control in full.
 //
-// The labels of a summary are evidence whatever its overall result: a
+// The labels of a summary are assessments whatever its overall result: a
 // verification that failed still verified the levels it lists.
 package summary
 
@@ -30,10 +30,13 @@ import (
 	"strings"
 	"time"
 
+	intoto "github.com/in-toto/attestation/go/v1"
 	"github.com/policylabs/attestation"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/policylabs/compliance"
-	"github.com/policylabs/compliance/evidence/internal/describe"
+	v0 "github.com/policylabs/compliance/api/v0"
+	"github.com/policylabs/compliance/assessment/internal/describe"
 )
 
 // The predicate types of the summaries read.
@@ -58,16 +61,16 @@ var ErrNotSummary = errors.New("not a verification summary")
 // verification failed. It is no control.
 const labelFailed = "FAILED"
 
-// Option is an option of the readers of evidence.
+// Option is an option of the readers of assessments.
 type Option func(*options)
 
 type options struct {
-	attestation *compliance.Attestation
+	attestation *v0.Attestation
 }
 
-// WithAttestation records the attestation the evidence was read from, in
+// WithAttestation records the attestation the assessments were read from, in
 // place of what the statement says of itself.
-func WithAttestation(att *compliance.Attestation) Option {
+func WithAttestation(att *v0.Attestation) Option {
 	return func(o *options) {
 		o.attestation = att
 	}
@@ -79,10 +82,10 @@ func IsSummary(statement attestation.Statement) bool {
 	return statement != nil && slices.Contains(PredicateTypes, statement.GetPredicateType())
 }
 
-// FromEnvelope returns the evidence in the summary an envelope carries.
+// FromEnvelope returns the assessments in the summary an envelope carries.
 // See FromStatement. What is known of the signature is that of the
 // envelope when the statement in it says nothing.
-func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.Evidence, error) {
+func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.Assessment, error) {
 	if envelope == nil || envelope.GetStatement() == nil {
 		return nil, fmt.Errorf("%w: no statement", ErrNotSummary)
 	}
@@ -91,17 +94,17 @@ func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.
 	return FromStatement(envelope.GetStatement(), opts...)
 }
 
-// FromStatement returns the evidence in a summary: one that a control
+// FromStatement returns the assessments in a summary: one that a control
 // passed for each label it lists and each subject of the statement.
 //
-// The source of the evidence is the verifier and the policy it verified,
+// The policy of the assessment is named by the verifier and what it verified,
 // so a later summary of the same verification replaces an earlier one for
 // the controls it lists. Its date is that of the verification.
 //
-// The evidence records the attestation as the statement describes it.
-// Nothing is verified here: the evidence says the signature was verified,
+// The assessments record the attestation as the statement describes it.
+// Nothing is verified here: the assessments say the signature was verified,
 // and by which identities, when whoever read the attestation verified it.
-func FromStatement(statement attestation.Statement, opts ...Option) ([]*compliance.Evidence, error) {
+func FromStatement(statement attestation.Statement, opts ...Option) ([]*compliance.Assessment, error) {
 	if statement == nil || statement.GetPredicate() == nil {
 		return nil, fmt.Errorf("%w: no predicate", ErrNotSummary)
 	}
@@ -141,20 +144,22 @@ func FromStatement(statement attestation.Statement, opts ...Option) ([]*complian
 		subjects = append(subjects, nil)
 	}
 
-	evidence := []*compliance.Evidence{}
+	assessments := []*compliance.Assessment{}
 	for _, label := range read.labels() {
 		for _, subject := range subjects {
-			evidence = append(evidence, &compliance.Evidence{
-				Control:     compliance.ControlRef{ID: label},
-				Status:      compliance.StatusPass,
-				Source:      read.source(),
-				Subject:     subject,
-				Date:        read.date,
-				Attestation: o.attestation,
+			assessments = append(assessments, &compliance.Assessment{
+				Assessment: &v0.Assessment{
+					Status: compliance.StatusPass,
+					Policy: &intoto.ResourceDescriptor{Name: read.source()},
+					Source: o.attestation,
+					Time:   read.time(),
+				},
+				Control: compliance.ControlRef{ID: label},
+				Subject: subject,
 			})
 		}
 	}
-	return evidence, nil
+	return assessments, nil
 }
 
 // summary is what the summaries have in common.
@@ -164,6 +169,15 @@ type summary struct {
 	verifier, policy string
 	date             time.Time
 	listed           []string
+}
+
+// time returns when the verification was done, nil when the summary does
+// not say.
+func (s *summary) time() *timestamppb.Timestamp {
+	if s.date.IsZero() {
+		return nil
+	}
+	return timestamppb.New(s.date)
 }
 
 // source names the verification a summary is of.

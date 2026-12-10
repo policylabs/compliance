@@ -5,50 +5,50 @@ package compliance
 
 import "strings"
 
-// MatchBy says what told that evidence is about a framework.
+// MatchBy says what told that an assessment is about a framework.
 type MatchBy string
 
 const (
-	// ByDefinition is the match of evidence that declares the definition
+	// ByDefinition is the match of an assessment that declares the definition
 	// of its framework, and it is the one the framework was read from.
 	// It is the certain one.
 	ByDefinition MatchBy = "definition"
 
-	// ByAlias is the match of evidence that names its framework by an
+	// ByAlias is the match of an assessment that names its framework by an
 	// identifier the caller said is the framework's, or by the id the
 	// definition gives itself.
 	ByAlias MatchBy = "alias"
 
-	// ByLabel is the match of evidence whose control, written out in
+	// ByLabel is the match of an assessment whose control, written out in
 	// full, is one of the framework: nothing else ties them.
 	ByLabel MatchBy = "label"
 )
 
-// Match is the place in a framework evidence is about.
+// Match is the place in a framework an assessment is about.
 type Match struct {
-	// Control is the control the evidence is about.
+	// Control is the control the assessment is about.
 	Control *Control
 
-	// Requirement is the requirement of the control the evidence is
-	// about. Nil when the evidence is about the control as a whole.
+	// Requirement is the requirement of the control the assessment is
+	// about. Nil when the assessment is about the control as a whole.
 	Requirement *Requirement
 
-	// By says what told the evidence is about the framework.
+	// By says what told the assessment is about the framework.
 	By MatchBy
 }
 
-// Matcher tells which control or requirement of a framework evidence is
+// Matcher tells which control or requirement of a framework an assessment is
 // about.
 //
-// Evidence names its framework and its control as the authors of the
+// An assessment names its framework and its control as the authors of the
 // policies wrote them, so they are matched in two steps.
 //
-// First, the framework. Evidence is about it when, in this order:
+// First, the framework. An assessment is about it when, in this order:
 //
 //   - it declares the definition of its framework, and it is the URI the
 //     framework was read from, or the one of a document its definition
 //     imports: a control of a catalog is the same one in the profiles
-//     that select it. When it declares another, it is evidence of another
+//     that select it. When it declares another, it is an assessment of another
 //     framework and nothing else is tried;
 //   - it names its framework by one of the aliases of the matcher, or by
 //     the id the definition gives itself;
@@ -60,8 +60,8 @@ type Match struct {
 // joined with dashes, then the class and the id, then the id alone. The
 // shorter forms are only tried once the framework is told by its
 // definition or by an alias: an id alone says too little to be what ties
-// evidence to a framework. Evidence of an item is about the requirement
-// named by the control, a dot and the item (OSPS-AC-03.01).
+// an assessment to a framework. An assessment of an item is about the
+// requirement named by the control, a dot and the item (OSPS-AC-03.01).
 //
 // Ids are compared ignoring case, and taking an underscore for a dash.
 type Matcher struct {
@@ -82,8 +82,8 @@ type requirementOf struct {
 	control     *Control
 }
 
-// NewMatcher returns a matcher of evidence to a framework. The aliases are
-// the identifiers policies name the framework by (OSPS), for evidence that
+// NewMatcher returns a matcher of assessments to a framework. The aliases are
+// the identifiers policies name the framework by (OSPS), for assessments that
 // does not declare its definition.
 func NewMatcher(fw *Framework, aliases ...string) *Matcher {
 	m := &Matcher{
@@ -114,9 +114,9 @@ func NewMatcher(fw *Framework, aliases ...string) *Matcher {
 	return m
 }
 
-// Match returns the control or requirement of the framework the evidence
+// Match returns the control or requirement of the framework the assessment
 // is about, nil when it is about none.
-func (m *Matcher) Match(e *Evidence) *Match {
+func (m *Matcher) Match(e *Assessment) *Match {
 	if e == nil || e.Control.ID == "" {
 		return nil
 	}
@@ -168,7 +168,7 @@ func (m *Matcher) lookup(control, item string) *Match {
 	if c, ok := m.controls[normalize(control)]; ok {
 		return &Match{Control: c}
 	}
-	// Evidence may name a requirement whole, with no item
+	// An assessment may name a requirement whole, with no item
 	if r, ok := m.requirements[normalize(control)]; ok {
 		return &Match{Control: r.control, Requirement: r.requirement}
 	}

@@ -17,7 +17,7 @@ var ErrUnknownControl = errors.New("unknown control")
 // of a subject and was not answered by one.
 const (
 	// StatusNotEvaluated is the status of a requirement or a control no
-	// evidence says anything of.
+	// assessment says anything of.
 	StatusNotEvaluated = "NOT_EVALUATED"
 
 	// StatusNotApplicable is the status of a requirement or a control
@@ -25,7 +25,7 @@ const (
 	StatusNotApplicable = "NOT_APPLICABLE"
 
 	// StatusPartial is the status of a control with requirements that
-	// passed and others no evidence says anything of.
+	// passed and others no assessment says anything of.
 	StatusPartial = "PARTIAL"
 
 	// StatusSkipped is the status of a requirement or a control the
@@ -35,7 +35,7 @@ const (
 )
 
 // Options say what a check is of. A check with no options is of the whole
-// framework, with all the evidence.
+// framework, with all the assessments.
 type Options struct {
 	// Profile is the profile of the framework to check, empty for the
 	// whole framework. A profile that is a level includes the ones below
@@ -43,13 +43,13 @@ type Options struct {
 	Profile string
 
 	// Subject is what compliance is checked of. When set, only the
-	// evidence of evaluations run on it counts: evidence on another
-	// subject, or that does not say its subject, is set aside. When nil,
-	// all the evidence is taken to be of one subject.
+	// assessments of evaluations run on it count: one on another subject,
+	// or that does not say its subject, is set aside. When nil, all the
+	// assessments are taken to be of one subject.
 	Subject *Subject
 
 	// Aliases are the identifiers policies name the framework by (OSPS),
-	// for evidence that does not declare the definition of its
+	// for an assessment that does not declare the definition of its
 	// framework. See Matcher.
 	Aliases []string
 
@@ -60,13 +60,13 @@ type Options struct {
 
 	// Skip lists controls and requirements to leave out of the check,
 	// by their id in the framework. They are reported as skipped and
-	// count neither for nor against the subject, whatever the evidence
-	// says of them. Skipping a control skips its requirements. Naming
+	// count neither for nor against the subject, whatever the assessments
+	// say of them. Skipping a control skips its requirements. Naming
 	// one the framework does not have is an error.
 	Skip []string
 }
 
-// Report is the outcome of checking a framework against evidence.
+// Report is the outcome of checking a framework against assessments.
 type Report struct {
 	// Framework is the framework checked.
 	Framework *Framework
@@ -97,20 +97,20 @@ type Report struct {
 	Complete bool
 
 	// Controls are the controls of the framework, all of them and in
-	// its order, with what the evidence says of each.
+	// its order, with what the assessments say of each.
 	Controls []*ControlReport
 
-	// Unmatched is the evidence that is about no control of the
+	// Unmatched are the assessments that are about no control of the
 	// framework.
-	Unmatched []*Evidence
+	Unmatched []*Assessment
 
-	// OtherSubjects is the evidence set aside for not being about the
+	// OtherSubjects are the assessments set aside for not being about the
 	// subject checked.
-	OtherSubjects []*Evidence
+	OtherSubjects []*Assessment
 
-	// Superseded is the evidence replaced by later evidence from the
-	// same source about the same control or requirement.
-	Superseded []*Evidence
+	// Superseded are the assessments replaced by later ones from the
+	// same policy about the same control or requirement.
+	Superseded []*Assessment
 }
 
 // ControlReport is what a check found of a control.
@@ -120,8 +120,7 @@ type ControlReport struct {
 
 	// Status of the control:
 	//
-	//   - FAIL when a requirement asked for failed, or evidence about the
-	//     control as a whole did;
+	//   - FAIL when a requirement asked for failed, or an assessment of the	//     control as a whole did;
 	//   - PASS when every requirement asked for passed, SOFTFAIL when
 	//     some only did unenforced;
 	//   - PARTIAL when some passed and nothing says the others were
@@ -132,7 +131,7 @@ type ControlReport struct {
 	//   - SKIPPED when it, or every requirement it asks for, was left out
 	//     of the check.
 	//
-	// A control with no requirements takes its status from the evidence
+	// A control with no requirements takes its status from the assessments
 	// about it.
 	Status string
 
@@ -140,9 +139,9 @@ type ControlReport struct {
 	// in its order.
 	Requirements []*RequirementReport
 
-	// Evidence is the evidence about the control as a whole, not about
+	// Assessments are those about the control as a whole, not about
 	// one of its requirements.
-	Evidence []*Evidence
+	Assessments []*Assessment
 }
 
 // RequirementReport is what a check found of a requirement.
@@ -150,34 +149,34 @@ type RequirementReport struct {
 	// Requirement is the requirement of the framework.
 	Requirement *Requirement
 
-	// Status of the requirement: FAIL when any evidence of it failed,
+	// Status of the requirement: FAIL when any assessment of it failed,
 	// otherwise SOFTFAIL when any soft failed, otherwise PASS when any
 	// passed. NOT_EVALUATED when there is none, NOT_APPLICABLE when the
 	// requirement is not asked for, and SKIPPED when it was left out of
 	// the check.
 	Status string
 
-	// Evidence is the evidence about the requirement.
-	Evidence []*Evidence
+	// Assessments are those about the requirement.
+	Assessments []*Assessment
 
-	// Inherited is set when the status comes from evidence about the
+	// Inherited is set when the status comes from assessments about the
 	// control as a whole, for lack of any about the requirement.
 	Inherited bool
 }
 
-// Check crosses a framework with evidence: it tells, for every control and
-// requirement of the framework, what the evidence says of it.
+// Check crosses a framework with assessments: it tells, for every control and
+// requirement of the framework, what the assessments say of it.
 //
-// The evidence is matched to the framework as a Matcher does. Of the
-// evidence a source gives about the same control or requirement, the
+// The assessments are matched to the framework as a Matcher does. Of the
+// assessments of a policy about the same control or requirement, the
 // latest stands: a later evaluation of a policy replaces an earlier one.
-// Evidence of an evaluation that was skipped says nothing.
+// An assessment of an evaluation that was skipped says nothing.
 //
-// Evidence about a control as a whole counts for each of its requirements
+// An assessment of a control as a whole counts for each of its requirements
 // that has none of its own: whoever bound a policy to the control said it
 // checks the control. A failure of the control as a whole fails it
 // whatever its requirements say.
-func Check(fw *Framework, evidence []*Evidence, opts *Options) (*Report, error) {
+func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, error) {
 	if fw == nil {
 		return nil, errors.New("no framework to check")
 	}
@@ -201,10 +200,10 @@ func Check(fw *Framework, evidence []*Evidence, opts *Options) (*Report, error) 
 		Subject:   opts.Subject,
 	}
 
-	// Sort the evidence into the places of the framework it is about
+	// Sort the assessments into the places of the framework they are about
 	onControls := map[*Control]*placed{}
 	onRequirements := map[*Requirement]*placed{}
-	for _, e := range evidence {
+	for _, e := range assessments {
 		if e == nil {
 			continue
 		}
@@ -233,16 +232,16 @@ func Check(fw *Framework, evidence []*Evidence, opts *Options) (*Report, error) 
 	for _, control := range fw.Controls {
 		cr := &ControlReport{Control: control}
 		if place, ok := onControls[control]; ok {
-			cr.Evidence = place.evidence
+			cr.Assessments = place.assessments
 		}
-		whole := rollup(cr.Evidence)
+		whole := rollup(cr.Assessments)
 
 		skipped := 0
 		applicable := make([]string, 0, len(control.Requirements))
 		for _, requirement := range control.Requirements {
 			rr := &RequirementReport{Requirement: requirement, Status: StatusNotApplicable}
 			if place, ok := onRequirements[requirement]; ok {
-				rr.Evidence = place.evidence
+				rr.Assessments = place.assessments
 			}
 			cr.Requirements = append(cr.Requirements, rr)
 			if !scope.Applies(control, requirement) {
@@ -253,7 +252,7 @@ func Check(fw *Framework, evidence []*Evidence, opts *Options) (*Report, error) 
 				skipped++
 				continue
 			}
-			rr.Status = rollup(rr.Evidence)
+			rr.Status = rollup(rr.Assessments)
 			if rr.Status == StatusNotEvaluated && whole != StatusNotEvaluated {
 				rr.Status = whole
 				rr.Inherited = true
@@ -327,7 +326,7 @@ func (m *Matcher) skips(ids []string) (controls map[*Control]bool, requirements 
 	return controls, requirements, nil
 }
 
-// controlStatus returns the status of a control from that of the evidence
+// controlStatus returns the status of a control from that of the assessments
 // about it as a whole and those of its requirements that are asked for.
 func controlStatus(control *Control, whole string, applicable []string) string {
 	switch {
@@ -360,14 +359,14 @@ func controlStatus(control *Control, whole string, applicable []string) string {
 	}
 }
 
-// rollup returns the status a list of evidence comes to: FAIL when any
+// rollup returns the status a list of assessments comes to: FAIL when any
 // failed, otherwise SOFTFAIL when any soft failed, otherwise PASS when any
-// passed. Evidence of anything else, a skipped evaluation for one, says
+// passed. An assessment of anything else, a skipped evaluation for one, says
 // nothing: with none that does the status is NOT_EVALUATED.
-func rollup(evidence []*Evidence) string {
+func rollup(assessments []*Assessment) string {
 	status := StatusNotEvaluated
-	for _, e := range evidence {
-		switch e.Status {
+	for _, e := range assessments {
+		switch e.GetStatus() {
 		case StatusFail:
 			return StatusFail
 		case StatusSoftFail:
@@ -381,9 +380,9 @@ func rollup(evidence []*Evidence) string {
 	return status
 }
 
-// placed is the evidence about one control or requirement.
+// placed are the assessments about one control or requirement.
 type placed struct {
-	evidence []*Evidence
+	assessments []*Assessment
 }
 
 func at[K comparable](places map[K]*placed, key K) *placed {
@@ -395,27 +394,27 @@ func at[K comparable](places map[K]*placed, key K) *placed {
 	return place
 }
 
-// add adds evidence to a place. When the place has evidence from the same
-// source the later of the two stands, taking its position, and the other
-// is returned. Evidence that does not say its source replaces none.
-func (p *placed) add(e *Evidence) (superseded *Evidence) {
-	if e.Source != "" {
-		for i, old := range p.evidence {
-			if old.Source != e.Source {
+// add adds an assessment to a place. When the place has one of the same
+// policy the later of the two stands, taking its position, and the other
+// is returned. An assessment that does not name its policy replaces none.
+func (p *placed) add(e *Assessment) (superseded *Assessment) {
+	if policy := e.GetPolicy().GetName(); policy != "" {
+		for i, old := range p.assessments {
+			if old.GetPolicy().GetName() != policy {
 				continue
 			}
-			if e.Date.Before(old.Date) {
+			if e.GetTime().AsTime().Before(old.GetTime().AsTime()) {
 				return e
 			}
-			p.evidence[i] = e
+			p.assessments[i] = e
 			return old
 		}
 	}
-	p.evidence = append(p.evidence, e)
+	p.assessments = append(p.assessments, e)
 	return nil
 }
 
-// sameSubject reports if evidence on a subject is about the one checked:
+// sameSubject reports if an assessment on a subject is about the one checked:
 // they share a digest algorithm, and every one they share has the same
 // value.
 func sameSubject(checked, of *Subject) bool {

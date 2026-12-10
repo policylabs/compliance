@@ -79,7 +79,7 @@ type Import struct {
 
 	// URI is the location the document was fetched from, when it is one
 	// that identifies it: it is recorded in the source of the framework,
-	// which evidence about the document is then about too.
+	// which an assessment of the document is then about too.
 	URI string
 
 	// Resolver fetches the imports of the document, for when it is a

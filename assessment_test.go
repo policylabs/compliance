@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEvidenceLabel(t *testing.T) {
+func TestAssessmentLabel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name      string
@@ -27,7 +27,7 @@ func TestEvidenceLabel(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			e := &Evidence{Framework: FrameworkRef{ID: tc.framework}, Control: tc.control}
+			e := &Assessment{Framework: FrameworkRef{ID: tc.framework}, Control: tc.control}
 			require.Equal(t, tc.expect, e.Label())
 		})
 	}

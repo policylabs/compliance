@@ -12,7 +12,7 @@ import (
 	papi "github.com/policylabs/policy/api/v1"
 
 	"github.com/policylabs/compliance"
-	"github.com/policylabs/compliance/evidence/internal/describe"
+	"github.com/policylabs/compliance/assessment/internal/describe"
 )
 
 // The predicate types of the attestations AMPEL writes its evaluation
@@ -46,10 +46,10 @@ func IsResults(statement attestation.Statement) bool {
 	return statement != nil && slices.Contains(PredicateTypes, statement.GetPredicateType())
 }
 
-// FromEnvelope returns the evidence in the AMPEL results an envelope
+// FromEnvelope returns the assessments in the AMPEL results an envelope
 // carries. See FromStatement. What is known of the signature is that of
 // the envelope when the statement in it says nothing.
-func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.Evidence, error) {
+func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.Assessment, error) {
 	if envelope == nil || envelope.GetStatement() == nil {
 		return nil, fmt.Errorf("%w: no statement", ErrNotResults)
 	}
@@ -58,16 +58,16 @@ func FromEnvelope(envelope attestation.Envelope, opts ...Option) ([]*compliance.
 	return FromStatement(envelope.GetStatement(), opts...)
 }
 
-// FromStatement returns the evidence in the AMPEL results a statement
+// FromStatement returns the assessments in the AMPEL results a statement
 // attests. The statement has to be parsed: its predicate holds the results
 // of a policy set, of a policy or of a group.
 //
-// The evidence records the attestation: its predicate type, where it was
+// The assessments record the attestation: its predicate type, where it was
 // read from and its digest when the predicate says them, and what is known
-// of its signature. Nothing is verified here: the evidence says the
+// of its signature. Nothing is verified here: the assessments say the
 // signature was verified, and by which identities, when whoever read the
 // attestation verified it. WithAttestation replaces what is recorded.
-func FromStatement(statement attestation.Statement, opts ...Option) ([]*compliance.Evidence, error) {
+func FromStatement(statement attestation.Statement, opts ...Option) ([]*compliance.Assessment, error) {
 	if statement == nil || statement.GetPredicate() == nil {
 		return nil, fmt.Errorf("%w: no predicate", ErrNotResults)
 	}
