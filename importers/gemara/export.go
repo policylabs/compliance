@@ -4,6 +4,8 @@
 package gemara
 
 import (
+	"slices"
+
 	gogemara "github.com/gemaraproj/go-gemara"
 
 	"github.com/policylabs/compliance"
@@ -16,7 +18,8 @@ import (
 // The profiles of the framework are the applicability groups of the
 // catalog, its items the assessment requirements and its
 // references the mapping references. Retired controls and items
-// are in the Retired state and the others in the Active one.
+// are in the Retired state and the others in the Active one. The
+// references its definition imports are the ones the catalog extends.
 //
 // A catalog says less than a framework, and some of it differently:
 //
@@ -53,6 +56,9 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 		catalog.Metadata.MappingReferences = append(catalog.Metadata.MappingReferences, gogemara.MappingReference{
 			Id: ref.ID, Title: ref.Title, Version: ref.Version, Description: ref.Description, Url: ref.URL,
 		})
+		if imports(fw.Definition, ref.URL) {
+			catalog.Extends = append(catalog.Extends, gogemara.ArtifactMapping{ReferenceId: ref.ID})
+		}
 	}
 	for _, g := range fw.Classes {
 		catalog.Groups = append(catalog.Groups, gogemara.Group{
@@ -89,6 +95,14 @@ func ToCatalog(fw *compliance.Framework) *gogemara.ControlCatalog {
 		catalog.Controls = append(catalog.Controls, control)
 	}
 	return catalog
+}
+
+// imports reports whether a definition directly imports the document at a
+// URI.
+func imports(d *compliance.Definition, uri string) bool {
+	return d != nil && uri != "" && slices.ContainsFunc(d.Imports, func(imported *compliance.Definition) bool {
+		return imported != nil && imported.URI == uri
+	})
 }
 
 // lifecycle returns the state of a control or an item.

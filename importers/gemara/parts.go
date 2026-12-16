@@ -64,8 +64,8 @@ func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 // is split in parts, each one YAML or JSON.
 //
 // One part carries the metadata of the catalog and gives it its identity,
-// wherever it comes in the list. The groups and controls of the parts are
-// put together in the order given. Empty parts are skipped. More than one
+// wherever it comes in the list. The groups, the controls and what the
+// parts extend are put together in the order given. Empty parts are skipped. More than one
 // part may carry metadata when they name the same catalog: a part of
 // another catalog is an error.
 //
@@ -115,6 +115,7 @@ func ParseParts(parts [][]byte, opts ...Option) (*compliance.Framework, error) {
 		}
 		merged.Groups = append(merged.Groups, catalog.Groups...)
 		merged.Controls = append(merged.Controls, catalog.Controls...)
+		merged.Extends = append(merged.Extends, catalog.Extends...)
 	}
 	return FromCatalog(merged, opts...)
 }

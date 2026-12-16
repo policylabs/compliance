@@ -99,6 +99,12 @@ func Parse(data []byte, opts ...Option) (*compliance.Framework, error) {
 // and items in the Retired state are marked retired. The mapping
 // references of the catalog are the references of the framework, and the
 // guidelines and the threats of a control its mappings to them.
+//
+// The references the catalog extends are the documents it builds upon, so
+// they are recorded as the imports of its definition: what is said of a
+// framework defined by one of them is said of this one too. One that names
+// no reference of the catalog, or a reference with no URL, tells nothing
+// to identify a framework by and is left out.
 func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.Framework, error) {
 	o := &options{}
 	for _, opt := range opts {
@@ -139,6 +145,7 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 			Description: strings.TrimSpace(ref.Description),
 		})
 	}
+	fw.Definition.Imports = extended(catalog)
 
 	for i := range catalog.Groups {
 		g := &catalog.Groups[i]
@@ -193,4 +200,20 @@ func FromCatalog(catalog *gogemara.ControlCatalog, opts ...Option) (*compliance.
 		return nil, err
 	}
 	return fw, nil
+}
+
+// extended returns the definitions of the documents a catalog extends:
+// those of its mapping references its extends list names.
+func extended(catalog *gogemara.ControlCatalog) []*compliance.Definition {
+	var ret []*compliance.Definition
+	for i := range catalog.Extends {
+		for j := range catalog.Metadata.MappingReferences {
+			ref := &catalog.Metadata.MappingReferences[j]
+			if ref.Id == catalog.Extends[i].ReferenceId && ref.Url != "" {
+				ret = append(ret, &compliance.Definition{URI: ref.Url})
+				break
+			}
+		}
+	}
+	return ret
 }
