@@ -112,6 +112,50 @@ func TestParseOptions(t *testing.T) {
 	require.ErrorIs(t, err, compliance.ErrInvalidFramework)
 }
 
+// An assessment that declares a document the catalog extends is about the
+// framework, and one that declares a document the catalog only refers to
+// is not.
+func TestExtends(t *testing.T) {
+	t.Parallel()
+	const (
+		uri   = "https://example.com/test.gemara.yaml"
+		guide = "https://example.com/guide"
+	)
+	data, err := os.ReadFile(testCatalog)
+	require.NoError(t, err)
+
+	assessment := &compliance.Assessment{}
+	assessment.Framework.ID = "GUIDE"
+	assessment.Framework.URI = guide
+	assessment.Control.ID = "TEST-AC-01"
+
+	// The guide is only a reference here
+	fw, err := Parse(data, WithURI(uri))
+	require.NoError(t, err)
+	require.Equal(t, []string{uri}, fw.Definition.URIs())
+	require.Nil(t, compliance.NewMatcher(fw).Match(assessment))
+
+	// One with no URL and one that is no reference are left out
+	extends := []byte("extends:\n  - reference-id: THREATS\n  - reference-id: GUIDE\n  - reference-id: acme/other@v1\n")
+	whole, err := Parse(append(append([]byte{}, data...), extends...), WithURI(uri))
+	require.NoError(t, err)
+	inParts, err := ParseParts([][]byte{data, extends}, WithURI(uri))
+	require.NoError(t, err)
+
+	for _, fw := range []*compliance.Framework{whole, inParts} {
+		require.Equal(t, []string{uri, guide}, fw.Definition.URIs())
+		match := compliance.NewMatcher(fw).Match(assessment)
+		require.NotNil(t, match)
+		require.Equal(t, compliance.ByDefinition, match.By)
+		require.Equal(t, "TEST-AC-01", match.Control.ID)
+
+		// It is kept when the framework is written back
+		back, err := FromCatalog(ToCatalog(fw))
+		require.NoError(t, err)
+		require.Equal(t, fw.Definition.Imports, back.Definition.Imports)
+	}
+}
+
 // A catalog written as JSON reads the same as its YAML.
 func TestParseJSON(t *testing.T) {
 	t.Parallel()
