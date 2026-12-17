@@ -15,6 +15,10 @@ import (
 // framework does not have.
 var ErrUnknownControl = errors.New("unknown control")
 
+// ErrExclusionReasons is the error of leaving a control or an item out of a
+// check twice, for different reasons.
+var ErrExclusionReasons = errors.New("excluded twice with different reasons")
+
 // The statuses a check adds to those of an evaluation, for what is asked
 // of a subject and was not answered by one.
 const (
@@ -29,6 +33,11 @@ const (
 	// StatusPartial is the status of a control with items that
 	// passed and others no assessment says anything of.
 	StatusPartial = "PARTIAL"
+
+	// StatusIncomplete is the status of a check in which nothing failed
+	// and not everything asked for was evaluated. It is not a pass: the
+	// subject was not shown to meet the framework.
+	StatusIncomplete = "INCOMPLETE"
 
 	// StatusExcluded is the status of an item or a control the
 	// caller of the check asked to leave out of it. It is not the status
@@ -55,17 +64,21 @@ type Options struct {
 	// framework. See Matcher.
 	Aliases []string
 
-	// AllowNotEvaluated keeps items nothing says were evaluated
-	// from failing the check. They are reported as not evaluated all
+	// AllowNotEvaluated lets a check pass with items nothing says were
+	// evaluated, where it would be INCOMPLETE. They are reported as not evaluated all
 	// the same, and the report is marked as not complete.
 	AllowNotEvaluated bool
 
-	// Exclude lists controls and items to leave out of the check,
-	// by their id in the framework. They are reported as excluded and
-	// count neither for nor against the subject, whatever the assessments
-	// say of them. Excluding a control excludes its items. Naming
-	// one the framework does not have is an error.
-	Exclude []string
+	// Exclude lists controls and items to leave out of the check, by
+	// their id in the framework, with the reason for each. They are
+	// reported as excluded and count neither for nor against the subject,
+	// whatever the assessments say of them. Excluding a control excludes
+	// its items. Naming one the framework does not have is an error, and
+	// so is naming one twice with different reasons.
+	//
+	// A reason is not required. The report has it, so whoever reads that
+	// something was left out can read why.
+	Exclude []*v0.Exclusion
 }
 
 // Report is the outcome of checking a framework against assessments.
@@ -80,19 +93,20 @@ type Report struct {
 	Subject *Subject
 
 	// Status is PASS when every item asked for passed and
-	// SOFTFAIL when some only did unenforced. Otherwise it is FAIL: a
-	// item failed, or nothing says it was evaluated.
+	// SOFTFAIL when some only did unenforced. It is FAIL when something
+	// failed, whatever else was not evaluated.
 	//
-	// When items that were not evaluated are allowed they do not
-	// fail the check: the status is that of the ones that were, and
-	// NOT_EVALUATED when none was.
+	// When nothing failed and something was not evaluated it is
+	// INCOMPLETE, unless that is allowed: then the status is that of what
+	// was. It is NOT_EVALUATED when nothing was, allowed or not.
 	//
 	// It is NOT_APPLICABLE when nothing is asked for, so nothing could
 	// be checked: the framework has no items in the profile, or
 	// all of them were excluded.
 	Status string
 
-	// Complete is set when everything asked for was evaluated. A check
+	// Complete is set when everything asked for was evaluated. What was
+	// excluded is not asked for: Parameters lists it. A check
 	// that allows items that were not evaluated can pass without
 	// being complete: the subject was not shown to meet the framework,
 	// only not to fail what was evaluated of it.
@@ -196,7 +210,7 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 	}
 
 	matcher := NewMatcher(fw, opts.Aliases...)
-	excludedControls, excludedItems, err := matcher.excludes(opts.Exclude)
+	excluded, err := matcher.excludes(opts.Exclude)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +221,7 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 		Subject:   opts.Subject,
 		Parameters: &v0.Parameters{
 			AllowNotEvaluated: opts.AllowNotEvaluated,
-			Excluded:          slices.Clone(opts.Exclude),
+			Excluded:          excluded.list,
 			Aliases:           slices.Clone(opts.Aliases),
 		},
 	}
@@ -248,7 +262,7 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 		}
 		whole := rollup(cr.Assessments)
 
-		excluded := 0
+		leftOut := 0
 		applicable := make([]string, 0, len(control.Items))
 		for _, item := range control.Items {
 			rr := &ItemReport{Item: item, Status: StatusNotApplicable}
@@ -259,9 +273,9 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 			if !scope.Applies(control, item) {
 				continue
 			}
-			if excludedControls[control] || excludedItems[item] {
+			if excluded.controls[control] || excluded.items[item] {
 				rr.Status = StatusExcluded
-				excluded++
+				leftOut++
 				continue
 			}
 			rr.Status = rollup(rr.Assessments)
@@ -275,7 +289,7 @@ func Check(fw *Framework, assessments []*Assessment, opts *Options) (*Report, er
 		cr.Status = controlStatus(control, whole, applicable)
 		switch {
 		case control.Retired:
-		case excludedControls[control], len(applicable) == 0 && excluded > 0:
+		case excluded.controls[control], len(applicable) == 0 && leftOut > 0:
 			// Left out whole, or in everything it asks for
 			cr.Status = StatusExcluded
 		}
@@ -307,11 +321,13 @@ func frameworkStatus(controls []string, softFailed, allowNotEvaluated bool) (sta
 	complete = !has(StatusPartial) && !has(StatusNotEvaluated)
 
 	switch {
-	case has(StatusFail), !complete && !allowNotEvaluated:
+	case has(StatusFail):
 		return StatusFail, complete
 	case !has(StatusPass) && !has(StatusSoftFail) && !has(StatusPartial):
 		// Allowed or not, nothing at all was evaluated
 		return StatusNotEvaluated, complete
+	case !complete && !allowNotEvaluated:
+		return StatusIncomplete, complete
 	case softFailed:
 		return StatusSoftFail, complete
 	default:
@@ -319,23 +335,44 @@ func frameworkStatus(controls []string, softFailed, allowNotEvaluated bool) (sta
 	}
 }
 
-// excludes resolves the ids of the controls and items to leave out of
-// a check. Ids are compared as the matcher compares them.
-func (m *Matcher) excludes(ids []string) (controls map[*Control]bool, items map[*Item]bool, err error) {
-	controls = map[*Control]bool{}
-	items = map[*Item]bool{}
-	for _, id := range ids {
-		if c, ok := m.controls[normalize(id)]; ok {
-			controls[c] = true
+// exclusions are the controls and items left out of a check.
+type exclusions struct {
+	controls map[*Control]bool
+	items    map[*Item]bool
+
+	// list has each of them once, in the order they were given, by the id
+	// the framework writes.
+	list []*v0.Exclusion
+}
+
+// excludes resolves what to leave out of a check in the framework. Ids are
+// compared as the matcher compares them.
+func (m *Matcher) excludes(exclude []*v0.Exclusion) (*exclusions, error) {
+	ret := &exclusions{controls: map[*Control]bool{}, items: map[*Item]bool{}}
+	reasons := map[string]string{}
+	for _, e := range exclude {
+		key := normalize(e.GetId())
+		var id string
+		if c, ok := m.controls[key]; ok {
+			ret.controls[c] = true
+			id = c.ID
+		} else if r, ok := m.items[key]; ok {
+			ret.items[r.item] = true
+			id = r.item.ID
+		} else {
+			return nil, fmt.Errorf("%w: %q, asked to be excluded, is not in the framework", ErrUnknownControl, e.GetId())
+		}
+		reason, again := reasons[key]
+		if again {
+			if reason != e.GetReason() {
+				return nil, fmt.Errorf("%w: %s", ErrExclusionReasons, id)
+			}
 			continue
 		}
-		if r, ok := m.items[normalize(id)]; ok {
-			items[r.item] = true
-			continue
-		}
-		return nil, nil, fmt.Errorf("%w: %q, asked to be excluded, is not in the framework", ErrUnknownControl, id)
+		reasons[key] = e.GetReason()
+		ret.list = append(ret.list, &v0.Exclusion{Id: id, Reason: e.GetReason()})
 	}
-	return controls, items, nil
+	return ret, nil
 }
 
 // controlStatus returns the status of a control from that of the assessments

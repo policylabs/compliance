@@ -316,7 +316,7 @@ func TestCheck(t *testing.T) {
 		Subject: &compliance.Subject{Digest: map[string]string{"sha256": "aaa"}},
 	})
 	require.NoError(t, err)
-	require.Equal(t, compliance.StatusFail, report.Status)
+	require.Equal(t, compliance.StatusIncomplete, report.Status)
 	require.Equal(t, compliance.StatusPass, report.Controls[0].Status)
 	require.True(t, report.Controls[0].Items[1].Inherited)
 	require.Equal(t, compliance.StatusNotEvaluated, report.Controls[1].Status)

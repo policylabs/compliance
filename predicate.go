@@ -22,10 +22,10 @@ import (
 // What was checked is not in the predicate: the subject of the report is
 // to be the subject of the statement.
 //
-// Only what the outcome was drawn from is in it. The assessments set
-// aside (unmatched, of other subjects, superseded) are left out, and so
-// is one that names no attestation as its source: a reader could not
-// trace it to anyone who answers for it.
+// All the outcome was drawn from is in it, and only that: the assessments
+// set aside (unmatched, of other subjects, superseded) are left out. One
+// that names no attestation as its source is reported without one, so a
+// reader can tell a status that nobody else answers for.
 func (r *Report) Predicate(checker *v0.Checker, checked time.Time) *v0.Report {
 	if r == nil {
 		return nil
@@ -60,6 +60,7 @@ func (r *Report) Predicate(checker *v0.Checker, checked time.Time) *v0.Report {
 			}
 			if ir.Item != nil {
 				item.Id = ir.Item.ID
+				item.Text = ir.Item.Text
 			}
 			control.Items = append(control.Items, item)
 		}
@@ -113,11 +114,11 @@ func (d *Definition) descriptor() *intoto.ResourceDescriptor {
 	return &intoto.ResourceDescriptor{Uri: d.URI, Digest: maps.Clone(d.Digest)}
 }
 
-// verdicts returns the verdicts of the assessments that name their source.
+// verdicts returns the verdicts of assessments, as a report has them.
 func verdicts(assessments []*Assessment) []*v0.Assessment {
 	var ret []*v0.Assessment
 	for _, e := range assessments {
-		if e == nil || e.GetSource() == nil {
+		if e == nil || e.Assessment == nil {
 			continue
 		}
 		ret = append(ret, proto.CloneOf(e.Assessment))

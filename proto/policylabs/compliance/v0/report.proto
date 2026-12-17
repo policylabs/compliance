@@ -38,16 +38,18 @@ message Report {
   //
   //   PASS            every item asked for passed
   //   SOFTFAIL        some of them only passed unenforced
-  //   FAIL            an item failed, or was not evaluated when
-  //                   all had to be
-  //   NOT_EVALUATED   nothing asked for was evaluated, and that was
-  //                   allowed
+  //   FAIL            something asked for failed, whatever else was not
+  //                   evaluated
+  //   INCOMPLETE      nothing failed, and something asked for was not
+  //                   evaluated when all had to be
+  //   NOT_EVALUATED   nothing asked for was evaluated
   //   NOT_APPLICABLE  the framework asks for nothing in the profile, or
   //                   all of it was excluded
   string status = 5;
 
-  // complete is set when everything asked for was evaluated. A check
-  // that allows items that were not evaluated can pass without
+  // complete is set when everything asked for was evaluated. What was
+  // left out of the check is not asked for: a complete check may still
+  // have exclusions, which its parameters list. A check that allows items that were not evaluated can pass without
   // being complete: the subject was not shown to meet the framework, only
   // not to fail what was evaluated of it.
   bool complete = 6;
@@ -95,17 +97,30 @@ message Framework {
 // Parameters are the choices a check was done with. Two reports of the
 // same framework on the same subject may differ only for these.
 message Parameters {
-  // allow_not_evaluated is set when items nothing evaluated did
-  // not fail the check.
+  // allow_not_evaluated is set when the check could pass with items
+  // nothing evaluated.
   bool allow_not_evaluated = 1;
 
-  // excluded lists the controls and items left out of the check,
-  // by their id in the framework.
-  repeated string excluded = 2;
+  // excluded lists the controls and items left out of the check, each
+  // one once.
+  repeated Exclusion excluded = 2;
 
   // aliases are the other identifiers the framework was accepted under
   // when matching assessments to it.
   repeated string aliases = 3;
+}
+
+// Exclusion is a control or an item left out of a check. It counts neither
+// for nor against the subject.
+message Exclusion {
+  // id is the identifier of the control or the item, as the framework
+  // writes it: the one the control or the item has in the report.
+  // Leaving out a control leaves out its items.
+  string id = 1;
+
+  // reason says why it was left out, in the words of whoever did. Empty
+  // when they gave none.
+  string reason = 2;
 }
 
 // Control is what a check found of a control.
@@ -165,6 +180,10 @@ message Item {
 
   // assessments are those of the item.
   repeated Assessment assessments = 4;
+
+  // text is what the item asks for, in the words of the framework. Empty
+  // when the definition has none.
+  string text = 5;
 }
 
 // Assessment is one verdict on a control or an item: a policy was
@@ -179,7 +198,15 @@ message Item {
 // that says how a control fares, and the evidence of any type at all.
 // Whatever the types, the report keeps the same of them.
 message Assessment {
-  // status is the verdict: PASS, FAIL or SOFTFAIL.
+  // status is the verdict:
+  //
+  //   PASS      the evidence satisfies the policy
+  //   SOFTFAIL  it does not, and the policy is not enforced
+  //   FAIL      it does not
+  //   SKIP      the policy does not apply to the subject: nothing was
+  //             verified. It counts for nothing: what only has skipped
+  //             assessments is NOT_EVALUATED, and they tell it from what
+  //             no policy is about.
   string status = 1;
 
   // policy is what was applied to reach the status, of whatever kind:
@@ -194,8 +221,9 @@ message Assessment {
 
   // source is the attestation that states the status: the results of an
   // evaluation, a verification summary. Whoever signed it is who
-  // answers for the verdict. Required: an assessment that cannot be
-  // traced to an attestation is not reported.
+  // answers for the verdict. Absent when the checker read the status
+  // from something that is not an attestation: nobody but the checker
+  // answers for it then, and it counts all the same.
   Attestation source = 4;
 
   // time is when the assessment was made, as the source says.
