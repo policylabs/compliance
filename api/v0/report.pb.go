@@ -51,15 +51,17 @@ type Report struct {
 	//
 	//	PASS            every item asked for passed
 	//	SOFTFAIL        some of them only passed unenforced
-	//	FAIL            an item failed, or was not evaluated when
-	//	                all had to be
-	//	NOT_EVALUATED   nothing asked for was evaluated, and that was
-	//	                allowed
+	//	FAIL            something asked for failed, whatever else was not
+	//	                evaluated
+	//	INCOMPLETE      nothing failed, and something asked for was not
+	//	                evaluated when all had to be
+	//	NOT_EVALUATED   nothing asked for was evaluated
 	//	NOT_APPLICABLE  the framework asks for nothing in the profile, or
 	//	                all of it was excluded
 	Status string `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
-	// complete is set when everything asked for was evaluated. A check
-	// that allows items that were not evaluated can pass without
+	// complete is set when everything asked for was evaluated. What was
+	// left out of the check is not asked for: a complete check may still
+	// have exclusions, which its parameters list. A check that allows items that were not evaluated can pass without
 	// being complete: the subject was not shown to meet the framework, only
 	// not to fail what was evaluated of it.
 	Complete bool `protobuf:"varint,6,opt,name=complete,proto3" json:"complete,omitempty"`
@@ -304,12 +306,12 @@ func (x *Framework) GetImports() []*v1.ResourceDescriptor {
 // same framework on the same subject may differ only for these.
 type Parameters struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// allow_not_evaluated is set when items nothing evaluated did
-	// not fail the check.
+	// allow_not_evaluated is set when the check could pass with items
+	// nothing evaluated.
 	AllowNotEvaluated bool `protobuf:"varint,1,opt,name=allow_not_evaluated,json=allowNotEvaluated,proto3" json:"allow_not_evaluated,omitempty"`
-	// excluded lists the controls and items left out of the check,
-	// by their id in the framework.
-	Excluded []string `protobuf:"bytes,2,rep,name=excluded,proto3" json:"excluded,omitempty"`
+	// excluded lists the controls and items left out of the check, each
+	// one once.
+	Excluded []*Exclusion `protobuf:"bytes,2,rep,name=excluded,proto3" json:"excluded,omitempty"`
 	// aliases are the other identifiers the framework was accepted under
 	// when matching assessments to it.
 	Aliases       []string `protobuf:"bytes,3,rep,name=aliases,proto3" json:"aliases,omitempty"`
@@ -354,7 +356,7 @@ func (x *Parameters) GetAllowNotEvaluated() bool {
 	return false
 }
 
-func (x *Parameters) GetExcluded() []string {
+func (x *Parameters) GetExcluded() []*Exclusion {
 	if x != nil {
 		return x.Excluded
 	}
@@ -366,6 +368,65 @@ func (x *Parameters) GetAliases() []string {
 		return x.Aliases
 	}
 	return nil
+}
+
+// Exclusion is a control or an item left out of a check. It counts neither
+// for nor against the subject.
+type Exclusion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is the identifier of the control or the item, as the framework
+	// writes it: the one the control or the item has in the report.
+	// Leaving out a control leaves out its items.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// reason says why it was left out, in the words of whoever did. Empty
+	// when they gave none.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Exclusion) Reset() {
+	*x = Exclusion{}
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Exclusion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Exclusion) ProtoMessage() {}
+
+func (x *Exclusion) ProtoReflect() protoreflect.Message {
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Exclusion.ProtoReflect.Descriptor instead.
+func (*Exclusion) Descriptor() ([]byte, []int) {
+	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Exclusion) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Exclusion) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
 }
 
 // Control is what a check found of a control.
@@ -405,7 +466,7 @@ type Control struct {
 
 func (x *Control) Reset() {
 	*x = Control{}
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[4]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -417,7 +478,7 @@ func (x *Control) String() string {
 func (*Control) ProtoMessage() {}
 
 func (x *Control) ProtoReflect() protoreflect.Message {
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[4]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -430,7 +491,7 @@ func (x *Control) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Control.ProtoReflect.Descriptor instead.
 func (*Control) Descriptor() ([]byte, []int) {
-	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{4}
+	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Control) GetId() string {
@@ -492,14 +553,17 @@ type Item struct {
 	// control as a whole, for lack of any of the item.
 	Inherited bool `protobuf:"varint,3,opt,name=inherited,proto3" json:"inherited,omitempty"`
 	// assessments are those of the item.
-	Assessments   []*Assessment `protobuf:"bytes,4,rep,name=assessments,proto3" json:"assessments,omitempty"`
+	Assessments []*Assessment `protobuf:"bytes,4,rep,name=assessments,proto3" json:"assessments,omitempty"`
+	// text is what the item asks for, in the words of the framework. Empty
+	// when the definition has none.
+	Text          string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Item) Reset() {
 	*x = Item{}
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[5]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -511,7 +575,7 @@ func (x *Item) String() string {
 func (*Item) ProtoMessage() {}
 
 func (x *Item) ProtoReflect() protoreflect.Message {
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[5]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -524,7 +588,7 @@ func (x *Item) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Item.ProtoReflect.Descriptor instead.
 func (*Item) Descriptor() ([]byte, []int) {
-	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{5}
+	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Item) GetId() string {
@@ -555,6 +619,13 @@ func (x *Item) GetAssessments() []*Assessment {
 	return nil
 }
 
+func (x *Item) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 // Assessment is one verdict on a control or an item: a policy was
 // applied to evidence about the subject, and it ended in a status.
 //
@@ -568,7 +639,15 @@ func (x *Item) GetAssessments() []*Assessment {
 // Whatever the types, the report keeps the same of them.
 type Assessment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// status is the verdict: PASS, FAIL or SOFTFAIL.
+	// status is the verdict:
+	//
+	//	PASS      the evidence satisfies the policy
+	//	SOFTFAIL  it does not, and the policy is not enforced
+	//	FAIL      it does not
+	//	SKIP      the policy does not apply to the subject: nothing was
+	//	          verified. It counts for nothing: what only has skipped
+	//	          assessments is NOT_EVALUATED, and they tell it from what
+	//	          no policy is about.
 	Status string `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
 	// policy is what was applied to reach the status, of whatever kind:
 	// the policy of an engine, a rule of a scanner, a procedure. Absent
@@ -580,8 +659,9 @@ type Assessment struct {
 	Evidence []*Attestation `protobuf:"bytes,3,rep,name=evidence,proto3" json:"evidence,omitempty"`
 	// source is the attestation that states the status: the results of an
 	// evaluation, a verification summary. Whoever signed it is who
-	// answers for the verdict. Required: an assessment that cannot be
-	// traced to an attestation is not reported.
+	// answers for the verdict. Absent when the checker read the status
+	// from something that is not an attestation: nobody but the checker
+	// answers for it then, and it counts all the same.
 	Source *Attestation `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
 	// time is when the assessment was made, as the source says.
 	Time *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=time,proto3" json:"time,omitempty"`
@@ -598,7 +678,7 @@ type Assessment struct {
 
 func (x *Assessment) Reset() {
 	*x = Assessment{}
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[6]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -610,7 +690,7 @@ func (x *Assessment) String() string {
 func (*Assessment) ProtoMessage() {}
 
 func (x *Assessment) ProtoReflect() protoreflect.Message {
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[6]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -623,7 +703,7 @@ func (x *Assessment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Assessment.ProtoReflect.Descriptor instead.
 func (*Assessment) Descriptor() ([]byte, []int) {
-	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{6}
+	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Assessment) GetStatus() string {
@@ -694,7 +774,7 @@ type Attestation struct {
 
 func (x *Attestation) Reset() {
 	*x = Attestation{}
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[7]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -706,7 +786,7 @@ func (x *Attestation) String() string {
 func (*Attestation) ProtoMessage() {}
 
 func (x *Attestation) ProtoReflect() protoreflect.Message {
-	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[7]
+	mi := &file_policylabs_compliance_v0_report_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -719,7 +799,7 @@ func (x *Attestation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attestation.ProtoReflect.Descriptor instead.
 func (*Attestation) Descriptor() ([]byte, []int) {
-	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{7}
+	return file_policylabs_compliance_v0_report_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Attestation) GetAttestation() *v1.ResourceDescriptor {
@@ -769,24 +849,28 @@ const file_policylabs_compliance_v0_report_proto_rawDesc = "" +
 	"\n" +
 	"definition\x18\x04 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\n" +
 	"definition\x12D\n" +
-	"\aimports\x18\x05 \x03(\v2*.in_toto_attestation.v1.ResourceDescriptorR\aimports\"r\n" +
+	"\aimports\x18\x05 \x03(\v2*.in_toto_attestation.v1.ResourceDescriptorR\aimports\"\x97\x01\n" +
 	"\n" +
 	"Parameters\x12.\n" +
-	"\x13allow_not_evaluated\x18\x01 \x01(\bR\x11allowNotEvaluated\x12\x1a\n" +
-	"\bexcluded\x18\x02 \x03(\tR\bexcluded\x12\x18\n" +
-	"\aaliases\x18\x03 \x03(\tR\aaliases\"\xdb\x01\n" +
+	"\x13allow_not_evaluated\x18\x01 \x01(\bR\x11allowNotEvaluated\x12?\n" +
+	"\bexcluded\x18\x02 \x03(\v2#.policylabs.compliance.v0.ExclusionR\bexcluded\x12\x18\n" +
+	"\aaliases\x18\x03 \x03(\tR\aaliases\"3\n" +
+	"\tExclusion\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xdb\x01\n" +
 	"\aControl\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x124\n" +
 	"\x05items\x18\x04 \x03(\v2\x1e.policylabs.compliance.v0.ItemR\x05items\x12F\n" +
 	"\vassessments\x18\x05 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\x12\x14\n" +
-	"\x05class\x18\x06 \x01(\tR\x05class\"\x94\x01\n" +
+	"\x05class\x18\x06 \x01(\tR\x05class\"\xa8\x01\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1c\n" +
 	"\tinherited\x18\x03 \x01(\bR\tinherited\x12F\n" +
-	"\vassessments\x18\x04 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\"\xda\x02\n" +
+	"\vassessments\x18\x04 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\x12\x12\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text\"\xda\x02\n" +
 	"\n" +
 	"Assessment\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12B\n" +
@@ -813,40 +897,42 @@ func file_policylabs_compliance_v0_report_proto_rawDescGZIP() []byte {
 	return file_policylabs_compliance_v0_report_proto_rawDescData
 }
 
-var file_policylabs_compliance_v0_report_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_policylabs_compliance_v0_report_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_policylabs_compliance_v0_report_proto_goTypes = []any{
 	(*Report)(nil),                // 0: policylabs.compliance.v0.Report
 	(*Checker)(nil),               // 1: policylabs.compliance.v0.Checker
 	(*Framework)(nil),             // 2: policylabs.compliance.v0.Framework
 	(*Parameters)(nil),            // 3: policylabs.compliance.v0.Parameters
-	(*Control)(nil),               // 4: policylabs.compliance.v0.Control
-	(*Item)(nil),                  // 5: policylabs.compliance.v0.Item
-	(*Assessment)(nil),            // 6: policylabs.compliance.v0.Assessment
-	(*Attestation)(nil),           // 7: policylabs.compliance.v0.Attestation
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
-	(*v1.ResourceDescriptor)(nil), // 9: in_toto_attestation.v1.ResourceDescriptor
+	(*Exclusion)(nil),             // 4: policylabs.compliance.v0.Exclusion
+	(*Control)(nil),               // 5: policylabs.compliance.v0.Control
+	(*Item)(nil),                  // 6: policylabs.compliance.v0.Item
+	(*Assessment)(nil),            // 7: policylabs.compliance.v0.Assessment
+	(*Attestation)(nil),           // 8: policylabs.compliance.v0.Attestation
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*v1.ResourceDescriptor)(nil), // 10: in_toto_attestation.v1.ResourceDescriptor
 }
 var file_policylabs_compliance_v0_report_proto_depIdxs = []int32{
 	1,  // 0: policylabs.compliance.v0.Report.checker:type_name -> policylabs.compliance.v0.Checker
-	8,  // 1: policylabs.compliance.v0.Report.time_checked:type_name -> google.protobuf.Timestamp
+	9,  // 1: policylabs.compliance.v0.Report.time_checked:type_name -> google.protobuf.Timestamp
 	2,  // 2: policylabs.compliance.v0.Report.framework:type_name -> policylabs.compliance.v0.Framework
 	3,  // 3: policylabs.compliance.v0.Report.parameters:type_name -> policylabs.compliance.v0.Parameters
-	4,  // 4: policylabs.compliance.v0.Report.controls:type_name -> policylabs.compliance.v0.Control
-	9,  // 5: policylabs.compliance.v0.Framework.definition:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	9,  // 6: policylabs.compliance.v0.Framework.imports:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	5,  // 7: policylabs.compliance.v0.Control.items:type_name -> policylabs.compliance.v0.Item
-	6,  // 8: policylabs.compliance.v0.Control.assessments:type_name -> policylabs.compliance.v0.Assessment
-	6,  // 9: policylabs.compliance.v0.Item.assessments:type_name -> policylabs.compliance.v0.Assessment
-	9,  // 10: policylabs.compliance.v0.Assessment.policy:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	7,  // 11: policylabs.compliance.v0.Assessment.evidence:type_name -> policylabs.compliance.v0.Attestation
-	7,  // 12: policylabs.compliance.v0.Assessment.source:type_name -> policylabs.compliance.v0.Attestation
-	8,  // 13: policylabs.compliance.v0.Assessment.time:type_name -> google.protobuf.Timestamp
-	9,  // 14: policylabs.compliance.v0.Attestation.attestation:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	5,  // 4: policylabs.compliance.v0.Report.controls:type_name -> policylabs.compliance.v0.Control
+	10, // 5: policylabs.compliance.v0.Framework.definition:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	10, // 6: policylabs.compliance.v0.Framework.imports:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	4,  // 7: policylabs.compliance.v0.Parameters.excluded:type_name -> policylabs.compliance.v0.Exclusion
+	6,  // 8: policylabs.compliance.v0.Control.items:type_name -> policylabs.compliance.v0.Item
+	7,  // 9: policylabs.compliance.v0.Control.assessments:type_name -> policylabs.compliance.v0.Assessment
+	7,  // 10: policylabs.compliance.v0.Item.assessments:type_name -> policylabs.compliance.v0.Assessment
+	10, // 11: policylabs.compliance.v0.Assessment.policy:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	8,  // 12: policylabs.compliance.v0.Assessment.evidence:type_name -> policylabs.compliance.v0.Attestation
+	8,  // 13: policylabs.compliance.v0.Assessment.source:type_name -> policylabs.compliance.v0.Attestation
+	9,  // 14: policylabs.compliance.v0.Assessment.time:type_name -> google.protobuf.Timestamp
+	10, // 15: policylabs.compliance.v0.Attestation.attestation:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_policylabs_compliance_v0_report_proto_init() }
@@ -860,7 +946,7 @@ func file_policylabs_compliance_v0_report_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_policylabs_compliance_v0_report_proto_rawDesc), len(file_policylabs_compliance_v0_report_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

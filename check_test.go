@@ -96,7 +96,7 @@ func TestCheck(t *testing.T) {
 			},
 		},
 		{
-			"no-assessments", "", nil, StatusFail,
+			"no-assessments", "", nil, StatusNotEvaluated,
 			map[string]string{
 				"FW-A-01": StatusNotEvaluated, "FW-A-01.01": StatusNotEvaluated, "FW-A-01.02": StatusNotEvaluated,
 				"FW-A-02": StatusNotEvaluated, "FW-A-02.01": StatusNotEvaluated,
@@ -106,9 +106,9 @@ func TestCheck(t *testing.T) {
 		},
 		{
 			// Nothing failed, but not everything was evaluated
-			"missing-assessments-fails", "",
+			"missing-assessments", "",
 			[]*Assessment{ev("p1", "01.01", StatusPass), ev("p3", "02.01", StatusPass), ev("p4", "03", StatusPass)},
-			StatusFail,
+			StatusIncomplete,
 			map[string]string{
 				"FW-A-01": StatusPartial, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusNotEvaluated,
 				"FW-A-02": StatusPass, "FW-A-02.01": StatusPass,
@@ -228,7 +228,7 @@ func TestCheck(t *testing.T) {
 				ev("p2", "01.02", StatusSkip),
 				ev("p3", "02", StatusSkip), ev("p4", "03", StatusSkip),
 			},
-			StatusFail,
+			StatusIncomplete,
 			map[string]string{
 				"FW-A-01": StatusPartial, "FW-A-01.01": StatusPass, "FW-A-01.02": StatusNotEvaluated,
 				"FW-A-02": StatusNotEvaluated, "FW-A-02.01": StatusNotEvaluated,
@@ -357,14 +357,14 @@ func TestCheckNothingAsked(t *testing.T) {
 	require.Len(t, report.Unmatched, 1)
 }
 
-// Items nothing says were evaluated can be kept from failing the
-// check. It is then not complete.
+// A check that leaves something without evaluating is incomplete, not
+// failed, and it can be allowed to pass. Either way it is not complete.
 func TestCheckAllowNotEvaluated(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		assessments []*Assessment
-		// The status failing on them, and allowing them
+		// The status asking for them, and allowing them
 		strict, allowed string
 		complete        bool
 	}{
@@ -376,12 +376,12 @@ func TestCheckAllowNotEvaluated(t *testing.T) {
 		{
 			"some-not-evaluated",
 			[]*Assessment{ev("a", "01.01", StatusPass)},
-			StatusFail, StatusPass, false,
+			StatusIncomplete, StatusPass, false,
 		},
 		{
 			"some-not-evaluated-softfail",
 			[]*Assessment{ev("a", "01.01", StatusSoftFail), ev("c", "03", StatusPass)},
-			StatusFail, StatusSoftFail, false,
+			StatusIncomplete, StatusSoftFail, false,
 		},
 		{
 			// A failure fails either way
@@ -395,9 +395,9 @@ func TestCheckAllowNotEvaluated(t *testing.T) {
 			StatusFail, StatusFail, true,
 		},
 		{
-			// Allowed, but then nothing was checked at all
+			// Nothing was checked at all, allowed or not
 			"nothing-evaluated", nil,
-			StatusFail, StatusNotEvaluated, false,
+			StatusNotEvaluated, StatusNotEvaluated, false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -416,6 +416,15 @@ func TestCheckAllowNotEvaluated(t *testing.T) {
 			require.Equal(t, statuses(report), statuses(allowing))
 		})
 	}
+}
+
+// excluding returns the exclusions of controls and items, with no reason.
+func excluding(ids ...string) []*v0.Exclusion {
+	ret := make([]*v0.Exclusion, 0, len(ids))
+	for _, id := range ids {
+		ret = append(ret, &v0.Exclusion{Id: id})
+	}
+	return ret
 }
 
 // Controls and items can be left out of a check.
@@ -485,7 +494,7 @@ func TestCheckExclude(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			report, err := Check(checkFramework(), assessments, &Options{Exclude: tc.exclude})
+			report, err := Check(checkFramework(), assessments, &Options{Exclude: excluding(tc.exclude...)})
 			require.NoError(t, err)
 			require.Equal(t, tc.status, report.Status)
 			require.Equal(t, tc.complete, report.Complete)
@@ -497,18 +506,49 @@ func TestCheckExclude(t *testing.T) {
 	}
 
 	// The assessments of what is excluded are still reported
-	report, err = Check(checkFramework(), assessments, &Options{Exclude: []string{"FW-A-02"}})
+	report, err = Check(checkFramework(), assessments, &Options{Exclude: excluding("FW-A-02")})
 	require.NoError(t, err)
 	require.Len(t, report.Controls[1].Assessments, 1)
 
 	// Outside of the profile, an excluded item is not asked for
-	report, err = Check(checkFramework(), assessments, &Options{Profile: "l1", Exclude: []string{"FW-A-01.02"}})
+	report, err = Check(checkFramework(), assessments, &Options{Profile: "l1", Exclude: excluding("FW-A-01.02")})
 	require.NoError(t, err)
 	require.Equal(t, StatusNotApplicable, statuses(report)["FW-A-01.02"])
 
-	_, err = Check(checkFramework(), assessments, &Options{Exclude: []string{"FW-A-02", "FW-A-99"}})
+	_, err = Check(checkFramework(), assessments, &Options{Exclude: excluding("FW-A-02", "FW-A-99")})
 	require.ErrorIs(t, err, ErrUnknownControl)
 	require.ErrorContains(t, err, "FW-A-99")
+}
+
+// What was left out is reported by the id the framework writes, once and
+// with the reason given for it.
+func TestCheckExcludeReasons(t *testing.T) {
+	t.Parallel()
+	given := []*v0.Exclusion{
+		{Id: "fw_a_02", Reason: "nothing can tell"},
+		{Id: "FW-A-01.02"},
+		{Id: "FW-A-02", Reason: "nothing can tell"},
+	}
+	report, err := Check(checkFramework(), nil, &Options{Exclude: given})
+	require.NoError(t, err)
+	got := report.Parameters.GetExcluded()
+	require.Len(t, got, 2)
+	require.Equal(t, "FW-A-02", got[0].GetId())
+	require.Equal(t, "nothing can tell", got[0].GetReason())
+	require.Equal(t, "FW-A-01.02", got[1].GetId())
+	require.Empty(t, got[1].GetReason())
+	require.Equal(t, "fw_a_02", given[0].GetId(), "what was given is not changed")
+
+	// Two reasons for one control: neither is taken over the other
+	_, err = Check(checkFramework(), nil, &Options{Exclude: []*v0.Exclusion{
+		{Id: "FW-A-02", Reason: "one"}, {Id: "fw-a-02", Reason: "another"},
+	}})
+	require.ErrorIs(t, err, ErrExclusionReasons)
+	require.ErrorContains(t, err, "FW-A-02")
+
+	// One with no id is of no control
+	_, err = Check(checkFramework(), nil, &Options{Exclude: []*v0.Exclusion{nil}})
+	require.ErrorIs(t, err, ErrUnknownControl)
 }
 
 func TestCheckErrors(t *testing.T) {
@@ -519,7 +559,7 @@ func TestCheckErrors(t *testing.T) {
 	// No options is a check of the whole framework
 	report, err := Check(checkFramework(), nil, nil)
 	require.NoError(t, err)
-	require.Equal(t, StatusFail, report.Status)
+	require.Equal(t, StatusNotEvaluated, report.Status)
 
 	_, err = Check(checkFramework(), nil, &Options{Profile: "l9"})
 	require.ErrorIs(t, err, ErrUnknownProfile)

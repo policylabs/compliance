@@ -24,6 +24,7 @@ func TestReportPredicate(t *testing.T) {
 	fw.Classes = []*Class{{ID: "A"}, {ID: "keys", Parent: "A"}}
 	fw.Controls[0].Title = "First"
 	fw.Controls[0].Class = "keys"
+	fw.Controls[0].Items[0].Text = "Ask for a second factor."
 	fw.Controls[1].Class = "A"
 	catalog := &Definition{URI: "https://example.com/catalog.json", Digest: map[string]string{"sha256": "cc"}}
 	fw.Definition = &Definition{
@@ -53,12 +54,14 @@ func TestReportPredicate(t *testing.T) {
 
 	report, err := Check(fw, []*Assessment{
 		passed, whole,
-		// Stated by no attestation: it counts, and is not reported
+		// Stated by no attestation: it counts, and is reported as it is
 		ev("untraced", "03", StatusPass),
+		// Of a policy that did not apply: it says why nothing else does
+		sourced(ev("skipped", "01.01", StatusSkip)),
 		// Not of the framework
 		sourced(&Assessment{Assessment: verdict("other", StatusPass), Framework: FrameworkRef{ID: "ELSE"}, Control: ControlRef{ID: "01"}}),
 	}, &Options{
-		Profile: "l2", AllowNotEvaluated: true, Exclude: []string{"FW-A-01.02"}, Aliases: []string{"FW"},
+		Profile: "l2", AllowNotEvaluated: true, Exclude: []*v0.Exclusion{{Id: "fw-a-01.02", Reason: "not ours to do"}}, Aliases: []string{"FW"},
 	})
 	require.NoError(t, err)
 	require.Len(t, report.Unmatched, 1)
@@ -74,7 +77,7 @@ func TestReportPredicate(t *testing.T) {
 	require.Equal(t, report.Status, predicate.GetStatus())
 	require.Equal(t, report.Complete, predicate.GetComplete())
 	require.True(t, proto.Equal(&v0.Parameters{
-		AllowNotEvaluated: true, Excluded: []string{"FW-A-01.02"}, Aliases: []string{"FW"},
+		AllowNotEvaluated: true, Excluded: []*v0.Exclusion{{Id: "FW-A-01.02", Reason: "not ours to do"}}, Aliases: []string{"FW"},
 	}, predicate.GetParameters()))
 
 	require.True(t, proto.Equal(&v0.Framework{
@@ -103,7 +106,11 @@ func TestReportPredicate(t *testing.T) {
 	require.Equal(t, "First", first.GetTitle())
 	require.Equal(t, "A-keys", first.GetClass(), "the classes it is reached through, as a label writes them")
 	require.Empty(t, first.GetAssessments())
-	require.Len(t, first.GetItems()[0].GetAssessments(), 1)
+	require.Equal(t, "Ask for a second factor.", first.GetItems()[0].GetText())
+	require.Empty(t, first.GetItems()[1].GetText())
+	require.Len(t, first.GetItems()[0].GetAssessments(), 2)
+	require.Equal(t, StatusPass, first.GetItems()[0].GetStatus())
+	require.Equal(t, StatusSkip, first.GetItems()[0].GetAssessments()[1].GetStatus())
 	require.True(t, proto.Equal(passed.Assessment, first.GetItems()[0].GetAssessments()[0]))
 	require.NotSame(t, passed.Assessment, first.GetItems()[0].GetAssessments()[0])
 	require.Equal(t, StatusExcluded, first.GetItems()[1].GetStatus())
@@ -119,7 +126,9 @@ func TestReportPredicate(t *testing.T) {
 	third := predicate.GetControls()[2]
 	require.Empty(t, third.GetClass())
 	require.Equal(t, StatusPass, third.GetStatus(), "the status stands")
-	require.Empty(t, third.GetAssessments(), "what names no source is not reported")
+	require.Len(t, third.GetAssessments(), 1)
+	require.Equal(t, "untraced", third.GetAssessments()[0].GetPolicy().GetName())
+	require.Nil(t, third.GetAssessments()[0].GetSource(), "nobody else answers for it")
 
 	// It is read back as it was written
 	data, err := protojson.Marshal(predicate)
@@ -127,7 +136,6 @@ func TestReportPredicate(t *testing.T) {
 	back := &v0.Report{}
 	require.NoError(t, protojson.Unmarshal(data, back))
 	require.True(t, proto.Equal(predicate, back))
-	require.NotContains(t, string(data), "untraced")
 	require.NotContains(t, string(data), "ELSE")
 }
 
