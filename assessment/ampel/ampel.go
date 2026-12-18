@@ -273,7 +273,7 @@ func (r *reader) group(group *papi.ResultGroup) {
 	d.parts = parts(all)
 	d.evidence = evidenceOf(all...)
 	d.inconclusive = inconclusive(group.GetStatus(), all...)
-	if msg := group.GetError(); msg != "" {
+	if msg := group.GetError().GetMessage(); msg != "" {
 		d.errors = []string{msg}
 	}
 	r.add(

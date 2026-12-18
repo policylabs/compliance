@@ -6,15 +6,15 @@ require (
 	github.com/defenseunicorns/go-oscal v0.7.3
 	github.com/gemaraproj/go-gemara v0.13.0
 	github.com/in-toto/attestation v1.2.0
-	github.com/policylabs/attestation v0.3.1
-	github.com/policylabs/policy v0.7.1-0.20261210224720-6d0657d1d8a6
+	github.com/policylabs/attestation v0.3.2-0.20261211003600-09477f96d2af
+	github.com/policylabs/policy v0.7.1-0.20261218211952-512633326f8c
 	github.com/policylabs/signer v0.8.0
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/protobuf v1.36.12
 )
 
 require (
-	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2 // indirect
+	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20261204210525-474a40234d2e.2 // indirect
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect

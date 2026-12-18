@@ -1,5 +1,5 @@
-buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2 h1:NbnlmV26O7oZ1iM5tsCI+GEx+3ZSdrhvnKQ/eWSrLiY=
-buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2/go.mod h1:TCt1lluMFnctISJXvkIQ4x3ABrPuUKCWKyjKdkJNBpw=
+buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20261204210525-474a40234d2e.2 h1:9T4vYNf3ELQigBJinwuONI93AksdDBEA2PxnsjbDCOU=
+buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20261204210525-474a40234d2e.2/go.mod h1:TCt1lluMFnctISJXvkIQ4x3ABrPuUKCWKyjKdkJNBpw=
 buf.build/go/protovalidate v1.4.1 h1:G/AHf1EKrY9E0gXXxkPavEppwZe/7oAVq4rBbSWu0hQ=
 buf.build/go/protovalidate v1.4.1/go.mod h1:rwfPjgeCqK+DsDsBtLUNT1l5uoXl/0KFA632z3wlyCQ=
 cel.dev/cel-go v0.33.2 h1:eAcEdBguc6AFrGbPOyE0g168Uey4kKFW9J6qsBLSeMU=
@@ -284,10 +284,10 @@ github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c/go.mod h1:7rwL4CYBLnjL
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/policylabs/attestation v0.3.1 h1:dxHWrTpRNGIWeH3zTeDlAAHJet82U6AwBw2ZHlBU498=
-github.com/policylabs/attestation v0.3.1/go.mod h1:z5gJ2M2aAkByYxMLqoOIY31KvAOIX+Ys4ZW2HavM3/o=
-github.com/policylabs/policy v0.7.1-0.20261210224720-6d0657d1d8a6 h1:aUoS7s3Pf8sGM/JsDw9F+JXPsc0lrjaaCaE7Efqwx98=
-github.com/policylabs/policy v0.7.1-0.20261210224720-6d0657d1d8a6/go.mod h1:rQza3UPG+fNCDv9yyOSOASpL4Dumk4nFXGF4a4HeXEQ=
+github.com/policylabs/attestation v0.3.2-0.20261211003600-09477f96d2af h1:tgr2XQF7PZo/mPsQVQ2M/SKEb2zCh5B+OZmOtLh4YVI=
+github.com/policylabs/attestation v0.3.2-0.20261211003600-09477f96d2af/go.mod h1:z5gJ2M2aAkByYxMLqoOIY31KvAOIX+Ys4ZW2HavM3/o=
+github.com/policylabs/policy v0.7.1-0.20261218211952-512633326f8c h1:qscBXJ9itbA1PkoyGmiEeY3Haz0GdLMJqROdksm3kpE=
+github.com/policylabs/policy v0.7.1-0.20261218211952-512633326f8c/go.mod h1:le7RvfZJ2OPoKy3D/cEGGJQhQzcB14W3riKs/oMoLe4=
 github.com/policylabs/signer v0.8.0 h1:UMcteU5AS9qNV393vXPm1B0TEIUzCOVFlBnLST6HWmE=
 github.com/policylabs/signer v0.8.0/go.mod h1:/MkDNMxVrb815lp2yYfAU6IQLB2kbCcQvs7zEBrZC/c=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=

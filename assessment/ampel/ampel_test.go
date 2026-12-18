@@ -189,7 +189,7 @@ func TestAssessmentDetail(t *testing.T) {
 
 	group := &papi.ResultGroup{
 		Status: papi.StatusFAIL,
-		Error:  "one of the blocks failed",
+		Error:  &papi.Error{Message: "one of the blocks failed"},
 		Group:  &papi.PolicyGroupRef{Id: "group"},
 		Meta:   &papi.PolicyGroupMeta{Controls: []*papi.Control{ctl("FW", "", "G", "")}},
 		EvalResults: []*papi.BlockEvalResult{
