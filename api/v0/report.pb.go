@@ -230,8 +230,10 @@ type Framework struct {
 	Definition *v1.ResourceDescriptor `protobuf:"bytes,4,opt,name=definition,proto3" json:"definition,omitempty"`
 	// imports are the documents the definition is put together from, at
 	// any depth, as a profile is from the catalogs it selects controls
-	// from. The digest of the definition does not tell what they said when
-	// the check was done; theirs do.
+	// from, and a catalog split over a directory from its files. The
+	// digest of the definition does not tell what they said when the check
+	// was done; theirs do. A definition split over several files has no
+	// digest of its own: those of its files are here.
 	Imports       []*v1.ResourceDescriptor `protobuf:"bytes,5,rep,name=imports,proto3" json:"imports,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

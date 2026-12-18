@@ -89,8 +89,10 @@ message Framework {
 
   // imports are the documents the definition is put together from, at
   // any depth, as a profile is from the catalogs it selects controls
-  // from. The digest of the definition does not tell what they said when
-  // the check was done; theirs do.
+  // from, and a catalog split over a directory from its files. The
+  // digest of the definition does not tell what they said when the check
+  // was done; theirs do. A definition split over several files has no
+  // digest of its own: those of its files are here.
   repeated in_toto_attestation.v1.ResourceDescriptor imports = 5;
 }
 
