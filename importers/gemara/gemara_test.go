@@ -149,10 +149,12 @@ func TestExtends(t *testing.T) {
 		require.Equal(t, compliance.ByDefinition, match.By)
 		require.Equal(t, "TEST-AC-01", match.Control.ID)
 
-		// It is kept when the framework is written back
+		// It is kept when the framework is written back. The parts it
+		// was read from are not: what is written is one document.
 		back, err := FromCatalog(ToCatalog(fw))
 		require.NoError(t, err)
-		require.Equal(t, fw.Definition.Imports, back.Definition.Imports)
+		imports := fw.Definition.Imports
+		require.Equal(t, imports[len(imports)-1:], back.Definition.Imports)
 	}
 }
 

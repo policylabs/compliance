@@ -76,9 +76,11 @@ type Definition struct {
 
 	// Imports are the documents the definition was put together from,
 	// when it is not all in one: the catalogs an OSCAL profile selects
-	// its controls from, and the profiles between them. The controls of
-	// the framework are theirs, so what is said of a framework defined by
-	// one of them is said of this one too.
+	// its controls from and the profiles between them, the catalogs a
+	// gemara one extends, and the files of a gemara catalog that is split
+	// over a directory. The controls of the framework are theirs, so what
+	// is said of a framework defined by one of them is said of this one
+	// too.
 	Imports []*Definition `json:"imports,omitempty"`
 }
 

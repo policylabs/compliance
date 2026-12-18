@@ -5,7 +5,10 @@ package gemara
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,13 +26,16 @@ import (
 // The YAML and JSON files of the directory are read in the order of their
 // names and put together as ParseParts does. Subdirectories are not read.
 // Gemara artifacts of another type, a lexicon for example, are left out.
+//
+// WithURI states where the directory is published. Each file read is then
+// recorded with where it is: its name under that of the directory.
 func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading framework directory: %w", err)
 	}
 
-	parts := [][]byte{}
+	parts := []part{}
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -52,12 +58,19 @@ func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 		if artifact != gogemara.InvalidArtifact && artifact != gogemara.ControlCatalogArtifact {
 			continue
 		}
-		parts = append(parts, data)
+		parts = append(parts, part{name: entry.Name(), data: data})
 	}
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: no YAML or JSON catalog files in %s", ErrNotControlCatalog, path)
 	}
-	return ParseParts(parts, opts...)
+	return parseParts(parts, opts...)
+}
+
+// part is one of the documents a catalog is split over: its data and,
+// when it was read from a file, the name of the file.
+type part struct {
+	name string
+	data []byte
 }
 
 // ParseParts reads the framework defined by a gemara control catalog that
@@ -71,23 +84,36 @@ func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 //
 // A single part is read as Parse does. A framework read from several has
 // no digest in its definition: there is no one document to take it of.
+// The parts are the documents it was put together from, so each is
+// recorded with its digest as an import of the definition, in the order
+// given and before the documents the catalog extends. That is what tells
+// which documents the framework was read from, and lets them be read
+// again.
 func ParseParts(parts [][]byte, opts ...Option) (*compliance.Framework, error) {
-	filled := make([][]byte, 0, len(parts))
-	for _, part := range parts {
-		if len(bytes.TrimSpace(part)) > 0 {
-			filled = append(filled, part)
+	unnamed := make([]part, 0, len(parts))
+	for _, data := range parts {
+		unnamed = append(unnamed, part{data: data})
+	}
+	return parseParts(unnamed, opts...)
+}
+
+func parseParts(parts []part, opts ...Option) (*compliance.Framework, error) {
+	filled := make([]part, 0, len(parts))
+	for _, p := range parts {
+		if len(bytes.TrimSpace(p.data)) > 0 {
+			filled = append(filled, p)
 		}
 	}
 	switch len(filled) {
 	case 0:
 		return nil, fmt.Errorf("%w: the document is empty", ErrNotControlCatalog)
 	case 1:
-		return Parse(filled[0], opts...)
+		return Parse(filled[0].data, opts...)
 	}
 
 	catalogs := make([]*gogemara.ControlCatalog, 0, len(filled))
-	for i, part := range filled {
-		catalog, err := gogemara.Decode[gogemara.ControlCatalog](part)
+	for i, p := range filled {
+		catalog, err := gogemara.Decode[gogemara.ControlCatalog](p.data)
 		if err != nil {
 			return nil, fmt.Errorf("%w: reading part %d: %w", ErrNotControlCatalog, i+1, err)
 		}
@@ -117,5 +143,46 @@ func ParseParts(parts [][]byte, opts ...Option) (*compliance.Framework, error) {
 		merged.Controls = append(merged.Controls, catalog.Controls...)
 		merged.Extends = append(merged.Extends, catalog.Extends...)
 	}
-	return FromCatalog(merged, opts...)
+	fw, err := FromCatalog(merged, opts...)
+	if err != nil {
+		return nil, err
+	}
+	fw.Definition.Imports = append(partDefinitions(filled, fw.Definition.URI), fw.Definition.Imports...)
+	return fw, nil
+}
+
+// partDefinitions returns the parts of a catalog as the documents its
+// definition imports, each one once. A part read from a file is located
+// under where the catalog is published, when that is known.
+func partDefinitions(parts []part, uri string) []*compliance.Definition {
+	ret := make([]*compliance.Definition, 0, len(parts))
+	for _, p := range parts {
+		sum := sha256.Sum256(p.data)
+		def := &compliance.Definition{
+			URI:    partURI(uri, p.name),
+			Digest: map[string]string{"sha256": hex.EncodeToString(sum[:])},
+			Format: Format,
+		}
+		known := slices.ContainsFunc(ret, func(have *compliance.Definition) bool {
+			return have.URI == def.URI && have.Digest["sha256"] == def.Digest["sha256"]
+		})
+		if !known {
+			ret = append(ret, def)
+		}
+	}
+	return ret
+}
+
+// partURI returns where the file of a part is, given where the directory
+// of the catalog is published. It is empty when either is not known, or
+// when the location of the directory is not one a path can be added to.
+func partURI(dir, name string) string {
+	if dir == "" || name == "" {
+		return ""
+	}
+	u, err := url.Parse(dir)
+	if err != nil || u.Scheme == "" || u.Opaque != "" {
+		return ""
+	}
+	return u.JoinPath(name).String()
 }

@@ -192,6 +192,13 @@ func TestLoadPath(t *testing.T) {
 	fw, err := Load(t.Context(), gemaraDir, WithURI("https://example.com/fw/"))
 	require.NoError(t, err)
 	require.Equal(t, "https://example.com/fw/", fw.Definition.URI)
+	// And the files of a directory are located under it
+	require.Equal(t, []string{
+		"https://example.com/fw/",
+		"https://example.com/fw/TEST-AC.yaml",
+		"https://example.com/fw/TEST-BR.yml",
+		"https://example.com/fw/metadata.yaml",
+	}, fw.Definition.URIs())
 }
 
 func TestLoadErrors(t *testing.T) {
