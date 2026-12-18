@@ -51,6 +51,7 @@ func TestReportPredicate(t *testing.T) {
 	whole := sourced(ev("branches", "02", StatusFail))
 	whole.Inconclusive = true
 	whole.Messages = []string{"no provenance"}
+	whole.Guidance = []string{"publish a provenance attestation"}
 
 	report, err := Check(fw, []*Assessment{
 		passed, whole,
@@ -120,6 +121,7 @@ func TestReportPredicate(t *testing.T) {
 	require.Len(t, second.GetAssessments(), 1)
 	require.True(t, second.GetAssessments()[0].GetInconclusive())
 	require.Equal(t, []string{"no provenance"}, second.GetAssessments()[0].GetMessages())
+	require.Equal(t, []string{"publish a provenance attestation"}, second.GetAssessments()[0].GetGuidance())
 	require.True(t, second.GetItems()[0].GetInherited())
 	require.Empty(t, second.GetItems()[0].GetAssessments())
 

@@ -242,6 +242,82 @@ func TestAssessmentDetail(t *testing.T) {
 	require.Empty(t, plain[0].Parts)
 }
 
+// An assessment says what to do about what did not hold. A group and a
+// block give their own guidance when the evaluation wrote one, and for
+// lack of it that of what did not pass in them.
+func TestAssessmentGuidance(t *testing.T) {
+	t.Parallel()
+	tenet := func(status, message, guidance string) *papi.EvalResult {
+		return &papi.EvalResult{Status: status, Error: &papi.Error{Message: message, Guidance: guidance}}
+	}
+	build := func() *papi.ResultGroup {
+		failed := result("alt-1", papi.StatusFAIL, ctl("FW", "", "P", ""))
+		failed.EvalResults = []*papi.EvalResult{
+			{Status: papi.StatusPASS},
+			tenet(papi.StatusFAIL, "no provenance", "attest it"),
+			tenet(papi.StatusFAIL, "wrong builder", ""),
+			// The same guidance twice is told once
+			tenet(papi.StatusFAIL, "no provenance", "attest it"),
+			tenet(papi.StatusFAIL, "no sbom", "publish an sbom"),
+		}
+		other := result("other", papi.StatusFAIL)
+		other.EvalResults = []*papi.EvalResult{tenet(papi.StatusFAIL, "no scan", "scan it")}
+		// What passed has nothing to do, whatever its tenets say
+		passed := result("passed", papi.StatusPASS)
+		passed.EvalResults = []*papi.EvalResult{tenet(papi.StatusFAIL, "ignored", "not this")}
+
+		return &papi.ResultGroup{
+			Status: papi.StatusFAIL,
+			Error:  &papi.Error{Message: "one of the blocks failed"},
+			Group:  &papi.PolicyGroupRef{Id: "group"},
+			Meta:   &papi.PolicyGroupMeta{Controls: []*papi.Control{ctl("FW", "", "G", "")}},
+			EvalResults: []*papi.BlockEvalResult{
+				{
+					Id:      "block",
+					Status:  papi.StatusFAIL,
+					Error:   &papi.Error{Message: "no alternative passed"},
+					Meta:    &papi.PolicyBlockMeta{Controls: []*papi.Control{ctl("FW", "", "B", "")}},
+					Results: []*papi.Result{failed, passed},
+				},
+				{Id: "second", Status: papi.StatusFAIL, Results: []*papi.Result{other}},
+				{Id: "third", Status: papi.StatusPASS, Results: []*papi.Result{passed}},
+			},
+		}
+	}
+
+	// With no guidance of their own, a block tells that of its policies
+	// and a group that of its blocks
+	assessments := FromResultGroup(build())
+	require.Equal(t, []string{"FW-G group FAIL", "FW-B block FAIL", "FW-P alt-1 FAIL"}, labels(assessments))
+	require.Equal(t, []string{"attest it", "publish an sbom", "scan it"}, assessments[0].Guidance)
+	require.Equal(t, []string{"attest it", "publish an sbom"}, assessments[1].Guidance)
+	require.Equal(t, []string{"attest it", "publish an sbom"}, assessments[2].Guidance)
+
+	// The guidance the evaluation wrote for a block is the one told, of
+	// the block and in its group
+	group := build()
+	group.EvalResults[0].Error.Guidance = "publish any one of two"
+	assessments = FromResultGroup(group)
+	require.Equal(t, []string{"publish any one of two", "scan it"}, assessments[0].Guidance)
+	require.Equal(t, []string{"publish any one of two"}, assessments[1].Guidance)
+	require.Equal(t, []string{"attest it", "publish an sbom"}, assessments[2].Guidance)
+
+	// And that of the group stands for all of it
+	group.Error.Guidance = "publish what the group needs"
+	assessments = FromResultGroup(group)
+	require.Equal(t, []string{"publish what the group needs"}, assessments[0].Guidance)
+	require.Equal(t, []string{"publish any one of two"}, assessments[1].Guidance)
+
+	// A group that passed has nothing to do
+	group.Status = papi.StatusPASS
+	require.Empty(t, FromResultGroup(group)[0].Guidance)
+
+	// Nothing is made up when the results give no guidance
+	plain := result("plain", papi.StatusFAIL, ctl("FW", "", "P", ""))
+	plain.EvalResults = []*papi.EvalResult{tenet(papi.StatusFAIL, "it failed", "")}
+	require.Empty(t, FromResult(plain)[0].Guidance)
+}
+
 // What a policy was evaluated on is the evidence of its assessments, and
 // what it is and where it was read from, its policy.
 func TestEvidenceAndPolicy(t *testing.T) {

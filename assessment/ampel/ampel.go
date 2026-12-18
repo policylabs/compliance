@@ -201,6 +201,7 @@ type detail struct {
 	description  string
 	group        string
 	errors       []string
+	guidance     []string
 	parts        []*compliance.Part
 	evidence     []*v0.Attestation
 	inconclusive bool
@@ -237,6 +238,7 @@ func (r *reader) add(
 				Time:         date,
 				Inconclusive: d.inconclusive,
 				Messages:     d.errors,
+				Guidance:     d.guidance,
 			},
 			Subject:     toSubject(subject),
 			Description: d.description,
@@ -257,6 +259,7 @@ func (r *reader) result(result *papi.Result, group string) {
 			description:  result.GetMeta().GetDescription(),
 			group:        group,
 			errors:       resultErrors(result),
+			guidance:     resultGuidance(result),
 			evidence:     evidenceOf(result),
 			inconclusive: inconclusive(result.GetStatus(), result),
 		},
@@ -276,6 +279,7 @@ func (r *reader) group(group *papi.ResultGroup) {
 	if msg := group.GetError().GetMessage(); msg != "" {
 		d.errors = []string{msg}
 	}
+	d.guidance = groupGuidance(group)
 	r.add(
 		group.GetMeta().GetControls(), group.GetStatus(),
 		policyOf(id, group.GetGroup().GetLocation(), group.GetMeta().GetOrigin()),
@@ -291,6 +295,7 @@ func (r *reader) group(group *papi.ResultGroup) {
 		if msg := block.GetError().GetMessage(); msg != "" {
 			d.errors = []string{msg}
 		}
+		d.guidance = blockGuidance(block)
 		// A block has no subject or date of its own, and nothing says
 		// where it was read from: it is part of its group
 		r.add(
@@ -393,6 +398,68 @@ func resultErrors(result *papi.Result) []string {
 		if msg := er.GetError().GetMessage(); msg != "" && !slices.Contains(ret, msg) {
 			ret = append(ret, msg)
 		}
+	}
+	return ret
+}
+
+// didNotPass reports if a status is one that guidance is given for.
+func didNotPass(status string) bool {
+	return status == papi.StatusFAIL || status == papi.StatusSOFTFAIL
+}
+
+// appendOnce adds the texts that are not empty and not there already.
+func appendOnce(list []string, texts ...string) []string {
+	for _, text := range texts {
+		if text != "" && !slices.Contains(list, text) {
+			list = append(list, text)
+		}
+	}
+	return list
+}
+
+// resultGuidance returns what the tenets of a policy that did not pass say
+// to do about what did not hold, each guidance once.
+func resultGuidance(result *papi.Result) []string {
+	if !didNotPass(result.GetStatus()) {
+		return nil
+	}
+	ret := appendOnce(nil, result.GetError().GetGuidance())
+	for _, er := range result.GetEvalResults() {
+		ret = appendOnce(ret, er.GetError().GetGuidance())
+	}
+	return ret
+}
+
+// blockGuidance returns what to do about a block that did not pass. The
+// guidance of the block itself is the one that counts: the evaluation
+// wrote it knowing how its policies combine. For lack of one it is that of
+// its policies that did not pass.
+func blockGuidance(block *papi.BlockEvalResult) []string {
+	if !didNotPass(block.GetStatus()) {
+		return nil
+	}
+	if guidance := block.GetError().GetGuidance(); guidance != "" {
+		return []string{guidance}
+	}
+	var ret []string
+	for _, result := range block.GetResults() {
+		ret = appendOnce(ret, resultGuidance(result)...)
+	}
+	return ret
+}
+
+// groupGuidance returns what to do about a group that did not pass: its
+// own guidance, and for lack of one that of its blocks that did not pass.
+func groupGuidance(group *papi.ResultGroup) []string {
+	if !didNotPass(group.GetStatus()) {
+		return nil
+	}
+	if guidance := group.GetError().GetGuidance(); guidance != "" {
+		return []string{guidance}
+	}
+	var ret []string
+	for _, block := range group.GetEvalResults() {
+		ret = appendOnce(ret, blockGuidance(block)...)
 	}
 	return ret
 }
