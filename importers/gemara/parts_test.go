@@ -49,8 +49,8 @@ func TestParseDir(t *testing.T) {
 	require.Len(t, fw.Profiles, 2)
 
 	// Groups and controls come from every part, in the order of the
-	// file names. The lexicon, the README and the subdirectory are not
-	// parts of the catalog.
+	// file names. The lexicon, the lists of terms and of words, the README
+	// and the subdirectory are not parts of the catalog.
 	require.Len(t, fw.Classes, 2)
 	require.Equal(t, []string{"TEST-AC-01", "TEST-BR-01"}, controlIDs(fw))
 	require.Equal(t, "Build and Release", fw.Class("BR").Title)
@@ -128,6 +128,25 @@ func TestParseDirErrors(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(empty, "notes.txt"), []byte("nothing"), 0o600))
 	_, err = ParseDir(empty)
 	require.ErrorIs(t, err, ErrNotControlCatalog)
+
+	// A directory with nothing but lists has no catalog
+	lists := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(lists, "terms.yaml"), []byte("- term: one\n"), 0o600))
+	_, err = ParseDir(lists)
+	require.ErrorIs(t, err, ErrNotControlCatalog)
+
+	// A file that cannot be read as YAML is not passed over: it may be a
+	// part of the catalog, and the controls in it would go missing
+	broken := t.TempDir()
+	for name, data := range map[string]string{
+		"metadata.yaml": "title: Test\nmetadata:\n  id: test\n  type: ControlCatalog\n",
+		"controls.yaml": "controls:\n  - id: [unclosed\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(broken, name), []byte(data), 0o600))
+	}
+	_, err = ParseDir(broken)
+	require.ErrorIs(t, err, ErrNotControlCatalog)
+	require.ErrorContains(t, err, "controls.yaml")
 }
 
 func TestParseParts(t *testing.T) {
