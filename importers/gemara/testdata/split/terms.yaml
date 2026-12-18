@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# A list of terms, as the OSPS Baseline keeps its lexicon next to its
+# catalog: YAML that is not a gemara artifact, and no part of the catalog.
+- term: Administrator
+  definition: |
+    Any human who can modify settings on the target resource.
+- term: Collaborator
+  definition: |
+    Any human with permission to change the resource.

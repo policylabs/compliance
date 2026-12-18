@@ -25,7 +25,10 @@ import (
 //
 // The YAML and JSON files of the directory are read in the order of their
 // names and put together as ParseParts does. Subdirectories are not read.
-// Gemara artifacts of another type, a lexicon for example, are left out.
+// What is not a part of the catalog is left out: gemara artifacts of
+// another type, a lexicon for example, and documents that are a list and
+// not an artifact at all, as the Baseline's own list of terms is. A file
+// that cannot be read is an error: it may be a part of the catalog.
 //
 // WithURI states where the directory is published. Each file read is then
 // recorded with where it is: its name under that of the directory.
@@ -53,6 +56,9 @@ func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 		// metadata, none.
 		artifact, err := gogemara.DetectType(data)
 		if err != nil {
+			if isList(data) {
+				continue
+			}
 			return nil, fmt.Errorf("%w: reading %s: %w", ErrNotControlCatalog, entry.Name(), err)
 		}
 		if artifact != gogemara.InvalidArtifact && artifact != gogemara.ControlCatalogArtifact {
@@ -64,6 +70,13 @@ func ParseDir(path string, opts ...Option) (*compliance.Framework, error) {
 		return nil, fmt.Errorf("%w: no YAML or JSON catalog files in %s", ErrNotControlCatalog, path)
 	}
 	return parseParts(parts, opts...)
+}
+
+// isList reports if a YAML or JSON document is a list. A gemara artifact
+// is a mapping, so a list is not one, and no part of a catalog.
+func isList(data []byte) bool {
+	_, err := gogemara.Decode[[]any](data)
+	return err == nil
 }
 
 // part is one of the documents a catalog is split over: its data and,
