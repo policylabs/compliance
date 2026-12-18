@@ -239,6 +239,11 @@ message Assessment {
 
   // messages say what did not hold, in the words of the source.
   repeated string messages = 7;
+
+  // guidance says what to do about what did not hold, in the words of
+  // the source: what to fix, or the evidence to publish for the policy
+  // to be evaluated. Empty when the source gives none.
+  repeated string guidance = 8;
 }
 
 // Attestation points at an attestation: the source of an assessment, or

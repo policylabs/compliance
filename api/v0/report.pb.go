@@ -673,7 +673,11 @@ type Assessment struct {
 	// of timing.
 	Inconclusive bool `protobuf:"varint,6,opt,name=inconclusive,proto3" json:"inconclusive,omitempty"`
 	// messages say what did not hold, in the words of the source.
-	Messages      []string `protobuf:"bytes,7,rep,name=messages,proto3" json:"messages,omitempty"`
+	Messages []string `protobuf:"bytes,7,rep,name=messages,proto3" json:"messages,omitempty"`
+	// guidance says what to do about what did not hold, in the words of
+	// the source: what to fix, or the evidence to publish for the policy
+	// to be evaluated. Empty when the source gives none.
+	Guidance      []string `protobuf:"bytes,8,rep,name=guidance,proto3" json:"guidance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -753,6 +757,13 @@ func (x *Assessment) GetInconclusive() bool {
 func (x *Assessment) GetMessages() []string {
 	if x != nil {
 		return x.Messages
+	}
+	return nil
+}
+
+func (x *Assessment) GetGuidance() []string {
+	if x != nil {
+		return x.Guidance
 	}
 	return nil
 }
@@ -872,7 +883,7 @@ const file_policylabs_compliance_v0_report_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1c\n" +
 	"\tinherited\x18\x03 \x01(\bR\tinherited\x12F\n" +
 	"\vassessments\x18\x04 \x03(\v2$.policylabs.compliance.v0.AssessmentR\vassessments\x12\x12\n" +
-	"\x04text\x18\x05 \x01(\tR\x04text\"\xda\x02\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text\"\xf6\x02\n" +
 	"\n" +
 	"Assessment\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12B\n" +
@@ -881,7 +892,8 @@ const file_policylabs_compliance_v0_report_proto_rawDesc = "" +
 	"\x06source\x18\x04 \x01(\v2%.policylabs.compliance.v0.AttestationR\x06source\x12.\n" +
 	"\x04time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\"\n" +
 	"\finconclusive\x18\x06 \x01(\bR\finconclusive\x12\x1a\n" +
-	"\bmessages\x18\a \x03(\tR\bmessages\"\x9c\x01\n" +
+	"\bmessages\x18\a \x03(\tR\bmessages\x12\x1a\n" +
+	"\bguidance\x18\b \x03(\tR\bguidance\"\x9c\x01\n" +
 	"\vAttestation\x12L\n" +
 	"\vattestation\x18\x01 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\vattestation\x12%\n" +
 	"\x0epredicate_type\x18\x02 \x01(\tR\rpredicateType\x12\x18\n" +

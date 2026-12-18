@@ -38,7 +38,7 @@ const (
 type Assessment struct {
 	// Assessment is the verdict, as a report carries it. Its fields are
 	// those of the assessment: Status, Policy, Evidence, Source, Time,
-	// Inconclusive and Messages.
+	// Inconclusive, Messages and Guidance.
 	//
 	// The policy is named by the id it has in the results it comes from:
 	// that of a policy, or of a group or a block of them. The source is
